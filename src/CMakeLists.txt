@@ -60,17 +60,19 @@ set(libvgmstream_includes
 	util
 )
 
-# libvgmstream.a
-add_library(libvgmstream STATIC ${libvgmstream_sources} ${libvgmstream_headers})
+add_library(libvgmstream ${libvgmstream_sources} ${libvgmstream_headers})
 set_target_properties(libvgmstream PROPERTIES PREFIX "")
 
 if(USE_FFMPEG AND FFMPEG_COMPILE)
 	add_dependencies(libvgmstream avcodec)
 endif()
 
-setup_target(libvgmstream)
-
 target_include_directories(libvgmstream PRIVATE ${libvgmstream_includes})
+
+target_include_directories(libvgmstream PUBLIC
+	$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
+	$<INSTALL_INTERFACE:include>
+)
 
 # libvgmstream.so / libvgmstream.dll
 if(BUILD_SHARED_LIBS)
@@ -81,23 +83,17 @@ if(BUILD_SHARED_LIBS)
 
 	include(GNUInstallDirs)
 
-	add_library(libvgmstream_shared SHARED ${libvgmstream_sources} ${libvgmstream_headers})
-	target_include_directories(libvgmstream_shared PUBLIC
-		$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}>
-		$<INSTALL_INTERFACE:include>
-	)
+	setup_target(libvgmstream TRUE)
 
-	target_compile_definitions(libvgmstream_shared PRIVATE LIBVGMSTREAM_EXPORT)
+	target_compile_definitions(libvgmstream PRIVATE LIBVGMSTREAM_EXPORT)
 
-    # Hide exported symbols from libs (celt/etc), that CC seems to export by default
-    # Could add CFLAGS=-fvisibility=hidden to all libs's cmake but this seems cleaner
-    if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
-        target_link_options(libvgmstream_shared PRIVATE
-            "-Wl,--exclude-libs,ALL"
-        )
-    endif()
+	# Hide exported symbols from libs (celt/etc), that CC seems to export by default
+	# Could add CFLAGS=-fvisibility=hidden to all libs's cmake but this seems cleaner
+	if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+		target_link_options(libvgmstream PRIVATE "-Wl,--exclude-libs,ALL")
+	endif()
 
-	set_target_properties(libvgmstream_shared PROPERTIES
+	set_target_properties(libvgmstream PROPERTIES
 		C_VISIBILITY_PRESET hidden
 		VISIBILITY_INLINES_HIDDEN YES
 		PREFIX ""
@@ -105,16 +101,8 @@ if(BUILD_SHARED_LIBS)
 		EXPORT_NAME "vgmstream"
 		PUBLIC_HEADER "${libvgmstream_public_headers}"
 	)
-	
-	if(USE_FFMPEG AND FFMPEG_COMPILE)
-		add_dependencies(libvgmstream_shared avcodec)
-	endif()
-	
-	setup_target(libvgmstream_shared TRUE)
-	
-	target_include_directories(libvgmstream_shared PRIVATE ${libvgmstream_includes})
 
-	install(TARGETS libvgmstream_shared EXPORT vgmstream-targets
+	install(TARGETS libvgmstream EXPORT vgmstream-targets
 		PUBLIC_HEADER DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/vgmstream
 	)
 	install(EXPORT vgmstream-targets FILE vgmstream-targets.cmake NAMESPACE vgmstream:: DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/vgmstream)
@@ -127,4 +115,6 @@ if(BUILD_SHARED_LIBS)
 		FILES "${CMAKE_CURRENT_BINARY_DIR}/vgmstream-config.cmake"
 		DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/vgmstream
 	)
+else()
+	setup_target(libvgmstream)
 endif()
