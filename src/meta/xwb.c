@@ -313,6 +313,9 @@ VGMSTREAM* init_vgmstream_wbnd_sdbk(STREAMFILE* sf, STREAMFILE* sf_xsb) {
         xwb.tag             = (xwb.format) & 0x3; /*2b*/
     }
 
+    /* channels=0 would divide by zero in some codec calcs (fuzzed/truncated XWB) */
+    if (xwb.channels == 0) goto fail;
+
     /* standardize tag to codec */
     if (xwb.version <= XACT1_0_MAX) {
         switch(xwb.tag){
