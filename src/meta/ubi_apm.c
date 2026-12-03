@@ -4,7 +4,7 @@
 /* .APM - seen in old Ubisoft games [Rayman 2: The Great Escape (PC), Donald Duck: Goin' Quackers (PC)] */
 VGMSTREAM* init_vgmstream_ubi_apm(STREAMFILE* sf) {
     VGMSTREAM* vgmstream = NULL;
-    uint32_t channels, sample_rate, file_size, nibble_size;
+    uint32_t channels, sample_rate, file_size, num_samples;
     off_t start_offset;
     int loop_flag;
     uint32_t i;
@@ -25,7 +25,7 @@ VGMSTREAM* init_vgmstream_ubi_apm(STREAMFILE* sf) {
      * 0x10(4): header size
      * 0x14(4): "vs12"
      * 0x18(4): file size
-     * 0x1C(4): nibble size
+     * 0x1C(4): number of samples
      * 0x20(4): -1?
      * 0x24(4): 0?
      * 0x28(4): high/low nibble flag (when loaded in memory)
@@ -40,14 +40,11 @@ VGMSTREAM* init_vgmstream_ubi_apm(STREAMFILE* sf) {
     channels = read_u16le(0x02, sf);
     sample_rate = read_u32le(0x04, sf);
     file_size = read_u32le(0x18, sf);
-    nibble_size = read_u32le(0x1c, sf);
+    num_samples = read_u32le(0x1c, sf);
 
     start_offset = 0x64;
 
     if (file_size != get_streamfile_size(sf))
-        goto fail;
-
-    if (nibble_size > (file_size - start_offset))
         goto fail;
 
     if (!is_id32be(0x60, sf, "DATA"))
@@ -64,7 +61,7 @@ VGMSTREAM* init_vgmstream_ubi_apm(STREAMFILE* sf) {
     vgmstream->layout_type = layout_interleave;
     vgmstream->interleave_block_size = 0x01;
     vgmstream->sample_rate = sample_rate;
-    vgmstream->num_samples = ima_bytes_to_samples(file_size - start_offset, channels);
+    vgmstream->num_samples = num_samples;
 
     /* read initial hist (last to first) */
     for (i = 0; i < channels; i++) {

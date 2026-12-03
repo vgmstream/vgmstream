@@ -353,12 +353,13 @@ bool input_vgmstream::decode_run(audio_chunk & p_chunk, abort_callback & p_abort
         channel_config = audio_chunk::g_guess_channel_config(channels);
 
     int bps = vgmstream->format->sample_size * 8;
+    unsigned flags = audio_chunk::flags_autoendian();
     void* buf = vgmstream->decoder->buf;
     t_size bytes = vgmstream->decoder->buf_bytes;
 
     switch (vgmstream->format->sample_format) {
         case LIBVGMSTREAM_SFMT_FLOAT:
-            p_chunk.set_data_floatingpoint_ex(buf, bytes, sample_rate, channels, bps, 0, channel_config);
+            p_chunk.set_data_floatingpoint_ex(buf, bytes, sample_rate, channels, bps, flags, channel_config);
             break;
         case LIBVGMSTREAM_SFMT_PCM16:
         case LIBVGMSTREAM_SFMT_PCM24:
