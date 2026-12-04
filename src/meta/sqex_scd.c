@@ -272,7 +272,7 @@ VGMSTREAM* init_vgmstream_sqex_scd(STREAMFILE* sf) {
         }
 #endif
         case 0x0C:      /* MS ADPCM [Final Fantasy XIV (PC) sfx] */
-        case 0x17:      /* MS ADPCM [Dragon Quest X (Switch)] (no diffs except frame size?) */
+        case 0x17:      /* MS ADPCM [Dragon Quest X (Switch)] (loops are in samples) */
             vgmstream->coding_type = coding_MSADPCM;
             vgmstream->layout_type = layout_none;
             vgmstream->frame_size = read_16bit(extradata_offset + 0x0c, sf);
@@ -282,8 +282,14 @@ VGMSTREAM* init_vgmstream_sqex_scd(STREAMFILE* sf) {
 
             vgmstream->num_samples = msadpcm_bytes_to_samples(stream_size, vgmstream->frame_size, vgmstream->channels);
             if (loop_flag) {
-                vgmstream->loop_start_sample = msadpcm_bytes_to_samples(loop_start, vgmstream->frame_size, vgmstream->channels);
-                vgmstream->loop_end_sample = msadpcm_bytes_to_samples(loop_end, vgmstream->frame_size, vgmstream->channels);
+                if (codec == 0x17) {
+                    vgmstream->loop_start_sample = loop_start;
+                    vgmstream->loop_end_sample = loop_end;
+                }
+                else {
+                    vgmstream->loop_start_sample = msadpcm_bytes_to_samples(loop_start, vgmstream->frame_size, vgmstream->channels);
+                    vgmstream->loop_end_sample = msadpcm_bytes_to_samples(loop_end, vgmstream->frame_size, vgmstream->channels);
+                }
             }
             break;
 
