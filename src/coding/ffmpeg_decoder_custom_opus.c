@@ -17,7 +17,7 @@
  *   https://github.com/hcs64/ww2ogg
  */
 
-typedef enum { OPUS_SWITCH, OPUS_UE4_v1, OPUS_UE4_v2, OPUS_UE5, OPUS_EA, OPUS_EA_M, OPUS_X, OPUS_FSB, OPUS_WWISE, OPUS_FIXED } opus_type_t;
+typedef enum { OPUS_SWITCH, OPUS_UE4_v1, OPUS_UE4_v2, OPUS_UE5, OPUS_EA, OPUS_EA_M, OPUS_X, OPUS_FSB, OPUS_WWISE, OPUS_FIXED, OPUS_AWC_VBR } opus_type_t;
 
 static size_t make_oggs_first(uint8_t *buf, int buf_size, opus_config *cfg);
 static size_t make_oggs_page(uint8_t *buf, int buf_size, size_t data_size, int page_sequence, int granule);
@@ -106,9 +106,14 @@ static size_t opus_io_read(STREAMFILE* sf, uint8_t *dest, off_t offset, size_t l
             break;
         }
 
+        if (data->physical_offset > data->stream_offset + data->stream_size) {
+            VGM_LOG("OPUS: reading over data size\n");
+            break;
+        }
+
         /* process new block */
         if (data->page_size == 0) {
-            size_t data_size, skip_size, oggs_size, packet_samples = 0;
+            size_t data_size, skip_size, packet_samples = 0;
 
             switch(data->type) {
                 case OPUS_SWITCH: /* format seem to come from opus_test and not Nintendo-specific */
@@ -155,11 +160,27 @@ static size_t opus_io_read(STREAMFILE* sf, uint8_t *dest, off_t offset, size_t l
                     data_size = data->frame_size;
                     skip_size = 0;
                     break;
+                case OPUS_AWC_VBR:
+                    data_size = read_u16le(data->physical_offset, sf);
+                    skip_size = 0x02;
+
+                    // AWC Opus frames are padded, so skip to next
+                    if (data_size == 0x00) {
+                        uint32_t base_offset = data->physical_offset - data->stream_offset;
+                        if (base_offset % 0x800)
+                            skip_size = 0x800 - (base_offset % 0x800);
+                    }
+                    break;
                 default:
                     return 0;
             }
 
-            oggs_size = 0x1b + (int)(data_size / 0xFF + 1); /* OggS page: base size + lacing values */
+            if (data_size == 0 && skip_size > 0) {
+                data->physical_offset += skip_size;
+                continue;
+            }
+
+            size_t oggs_size = 0x1b + (int)(data_size / 0xFF + 1); /* OggS page: base size + lacing values */
 
             data->block_size = data_size + skip_size;
             data->page_size = oggs_size + data_size;
@@ -277,12 +298,30 @@ static size_t opus_io_size(STREAMFILE* sf, opus_io_data* data) {
                 data_size = data->frame_size;
                 skip_size = 0;
                 break;
+            case OPUS_AWC_VBR:
+                data_size = read_u16le(offset, sf);
+                skip_size = 0x02;
+
+                // AWC Opus frames are padded, so skip to next
+                if (data_size == 0x00) {
+                    uint32_t base_offset = offset - data->stream_offset;
+                    if (base_offset % 0x800)
+                        skip_size = 0x800 - (base_offset % 0x800);
+                }
+                break;
             default:
                 return 0;
         }
 
+        if (data_size == 0 && skip_size > 0) {
+            offset += skip_size;
+            continue;
+        }
+
+
         /* FSB pads data after end (total size without frame headers is given but not too useful here) */
         if ((data->type == OPUS_FSB || data->type == OPUS_EA_M) && data_size == 0) {
+            VGM_LOG("OPUS: found end at %x\n", (uint32_t)offset);
             break;
         }
 
@@ -300,7 +339,7 @@ static size_t opus_io_size(STREAMFILE* sf, opus_io_data* data) {
 
     /* logical size can be bigger though */
     if (offset > get_streamfile_size(sf)) {
-        VGM_LOG("OPUS: wrong size\n");
+        VGM_LOG("OPUS: wrong calculated size, %x vs %x\n", (int)offset, get_streamfile_size(sf));
         return 0;
     }
 
@@ -313,13 +352,12 @@ static int opus_io_init(STREAMFILE* sf, opus_io_data* data) {
 
     /* read table containing frame sizes */
     if (data->table_count) {
-        int i;
         //;VGM_LOG("OPUS: reading table, offset=%lx, entries=%i\n", data->table_offset, data->table_count);
 
         data->frame_table = malloc(data->table_count * sizeof(uint16_t));
         if (!data->frame_table) goto fail;
 
-        for (i = 0; i < data->table_count; i++) {
+        for (int i = 0; i < data->table_count; i++) {
             data->frame_table[i] = read_u16le(data->table_offset + i * 0x02, sf);
         }
     }
@@ -695,13 +733,8 @@ static size_t custom_opus_get_samples(off_t offset, size_t stream_size, STREAMFI
 #if 0       //needs data*, num_samples should exist on header
             case OPUS_X:
             case OPUS_WWISE:
-                data_size = get_table_frame_size(data, packet);
-                skip_size = 0x00;
-                break;
             case OPUS_FIXED:
-                data_size = data->frame_size;
-                skip_size = 0;
-                break;
+            case OPUS_AWC_VBR:
 #endif
             default:
                 return 0;
@@ -756,8 +789,7 @@ static size_t custom_opus_get_encoder_delay(off_t offset, STREAMFILE* sf, opus_t
             break;
 #if 0 //should exist on header
         case OPUS_FIXED:
-            skip_size = 0x00;
-            break;
+        case OPUS_AWC_VBR:
 #endif
         default:
             return 0;
@@ -866,6 +898,9 @@ ffmpeg_codec_data* init_ffmpeg_wwise_opus(STREAMFILE* sf, off_t data_offset, siz
 }
 ffmpeg_codec_data* init_ffmpeg_fixed_opus(STREAMFILE* sf, off_t data_offset, size_t data_size, opus_config* cfg) {
     return init_ffmpeg_custom_opus_config(sf, data_offset, data_size, cfg, OPUS_FIXED);
+}
+ffmpeg_codec_data* init_ffmpeg_awc_vbr(STREAMFILE* sf, off_t data_offset, size_t data_size, opus_config* cfg) {
+    return init_ffmpeg_custom_opus_config(sf, data_offset, data_size, cfg, OPUS_AWC_VBR);
 }
 
 static opus_type_t get_ue4opus_version(STREAMFILE* sf, off_t offset) {
