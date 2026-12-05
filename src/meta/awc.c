@@ -231,7 +231,7 @@ VGMSTREAM* init_vgmstream_awc(STREAMFILE* sf) {
 #endif
 
 #ifdef VGM_USE_FFMPEG
-        case AWC_CODEC_OPUS_CBR: { // [Red Dead Redemption (PC)]
+        case AWC_CODEC_OPUS_CBR: { // [Red Dead Redemption (PC/Android)]
             if (awc.is_streamed) {
                 vgmstream->layout_data = build_layered_awc(sf_body, &awc);
                 if (!vgmstream->layout_data) goto fail;
@@ -239,8 +239,19 @@ VGMSTREAM* init_vgmstream_awc(STREAMFILE* sf) {
                 vgmstream->coding_type = coding_FFmpeg;
             }
             else {
-                VGM_LOG("AWC: unknown non-streamed Opus CBR mode\n");
-                goto fail;
+                opus_config cfg = {0};
+
+                /* read from "D11A" frame header, see awc_streamfile.h */
+                uint32_t header_size = 0x70;
+                uint32_t frame_size_offset = awc.stream_offset + 0x04;
+
+                cfg.frame_size = read_u16le(frame_size_offset, sf); // always 0x50?
+                cfg.channels = awc.channels;
+
+                vgmstream->codec_data = init_ffmpeg_fixed_opus(sf_body, awc.stream_offset + header_size, awc.stream_size - header_size, &cfg);
+                if (!vgmstream->codec_data) goto fail;
+                vgmstream->coding_type = coding_FFmpeg;
+                vgmstream->layout_type = layout_none;
             }
             break;
         }

@@ -82,11 +82,11 @@ typedef struct {
  *   0x00: "D11A"
  *   0x04: frame size
  *   0x06: frame samples
- *   0x08: flags? (0x0101=OPUS-CBR, 0x0103=AT9, 0x0104=DSP)
+ *   0x08: flags? (0x0101=Opus-CBR, 0x0103=AT9, 0x0104=DSP)
  *   0x0a: sample rate
- *   0x0c: ATRAC9 config (repeated but same for all blocks) or "D11E" (OPUS-CBR/DSP)
- *   0x10-0x70: padding with 0x77 (ATRAC3) or standard DSP header for original full file (DSP)
- * - padding up to data start, depending on codec (DSP/ATRAC9: none, others: aligned to 0x800)
+ *   0x0c: ATRAC9 config (repeated but same for all blocks) or "D11E" (Opus-CBR/DSP)
+ *   0x10-0x70: padding with 0x77 (ATRAC9/Opus-CBR) or standard DSP header for original full file (DSP)
+ * - padding up to data start, depending on codec (DSP/ATRAC9/Opus-CBR: none, others: aligned to 0x800)
  */
 static bool read_awc_block(STREAMFILE* sf, awc_block_info_t* bi) {
     read_s32_t read_s32 = get_read_s32(bi->big_endian);
