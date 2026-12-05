@@ -67,6 +67,8 @@ VGMSTREAM * init_vgmstream_wavebatch(STREAMFILE *sf) {
         codec = read_32bit(header_offset+0x04, sf);
         sample_rate = read_32bit(header_offset+0x08, sf);
         channel_count = read_32bit(header_offset+0x0c, sf);
+        if (channel_count <= 0)
+            goto fail;
         /* 0x10: index within section1/2? */
         /* 0x14: flags? 0x01 or (rarely) 0x02 */
         stream_offset = read_32bit(header_offset+0x18, sf);
@@ -106,6 +108,8 @@ VGMSTREAM * init_vgmstream_wavebatch(STREAMFILE *sf) {
 
         case 0x02: { /* DSP [WRC FIA World Rally Championship (3DS)] */
             size_t config_size = (0x20+0x14)*channel_count + (0x0c)*channel_count; /* coefs+hist + padding */
+            if (stream_size < config_size)
+                goto fail;
 
             vgmstream->coding_type = coding_NGC_DSP;
             vgmstream->layout_type = layout_interleave;
