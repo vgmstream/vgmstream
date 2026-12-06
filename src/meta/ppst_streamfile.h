@@ -54,6 +54,9 @@ static size_t ppst_io_read(STREAMFILE *streamfile, uint8_t *dest, off_t offset, 
             offset += bytes_read;
             length -= bytes_read;
         }
+        else {
+            break;
+        }
     }
 
     return total_read;

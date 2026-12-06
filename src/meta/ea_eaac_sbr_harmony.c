@@ -9,8 +9,7 @@ VGMSTREAM* init_vgmstream_ea_sbr_harmony(STREAMFILE* sf) {
     VGMSTREAM* vgmstream = NULL;
     STREAMFILE *sf_sbs = NULL, *sf_data = NULL;
     uint64_t base_offset, sound_offset, offset, prev_offset;
-    uint32_t dset_id, dset_offset, num_values, num_fields, field_id,
-        data_offset, table_offset, set_sounds, sound_table_offset;
+    uint32_t data_offset, table_offset;
     int16_t flag;
     uint16_t num_dsets;
     uint8_t set_type, offset_size;
@@ -47,7 +46,7 @@ VGMSTREAM* init_vgmstream_ea_sbr_harmony(STREAMFILE* sf) {
 
     if (target_stream == 0) target_stream = 1;
     if (target_stream < 0)
-        goto fail;
+        return NULL;
 
     total_sounds = 0;
     sound_offset = 0;
@@ -55,17 +54,20 @@ VGMSTREAM* init_vgmstream_ea_sbr_harmony(STREAMFILE* sf) {
     /* the bank is split into DSET sections each of which references one or multiple sounds */
     /* each set can contain RAM sounds (stored in SBR in data section) or streamed sounds (stored separately in SBS file) */
     for (i = 0; i < num_dsets; i++) {
-        dset_offset = read_u32(table_offset + 0x08 * i, sf);
-        if (read_u32(dset_offset, sf) != get_id32be("DSET"))
-            goto fail;
+        uint32_t field_id, set_sounds, sound_table_offset;
 
-        dset_id = read_u32(dset_offset + 0x08, sf);
-        num_values = read_u32(dset_offset + 0x38, sf);
-        num_fields = read_u32(dset_offset + 0x3c, sf);
+        uint32_t dset_offset = read_u32(table_offset + 0x08 * i, sf);
+        if (read_u32(dset_offset, sf) != get_id32be("DSET"))
+            return NULL;
+
+        uint32_t dset_id = read_u32(dset_offset + 0x08, sf);
+        uint32_t num_values = read_u32(dset_offset + 0x38, sf);
+        uint32_t num_fields = read_u32(dset_offset + 0x3c, sf);
         local_target = target_stream - total_sounds - 1;
         dset_offset += 0x48;
 
         /* find RAM or OFF field */
+        field_id = 0;
         for (j = 0; j < num_fields; j++) {
             field_id = read_u32(dset_offset, sf);
             if (field_id == get_id32be(".RAM") ||
@@ -77,7 +79,7 @@ VGMSTREAM* init_vgmstream_ea_sbr_harmony(STREAMFILE* sf) {
         }
 
         if (j == num_fields)
-            goto fail;
+            return NULL;
 
         /* different set types store offsets differently */
         set_type = read_u8(dset_offset + 0x05, sf);
@@ -122,7 +124,7 @@ VGMSTREAM* init_vgmstream_ea_sbr_harmony(STREAMFILE* sf) {
                     offset = read_u32(sound_table_offset + 0x04 * j, sf);
                 }
                 else {
-                    goto fail;
+                    return NULL;
                 }
                 offset <<= flag;
                 offset += base_offset;
@@ -158,7 +160,7 @@ VGMSTREAM* init_vgmstream_ea_sbr_harmony(STREAMFILE* sf) {
                 sound_offset = read_u32(sound_table_offset + 0x04 * local_target, sf);
             }
             else {
-                goto fail;
+                return NULL;
             }
         }
         else if (set_type == 0x04) {
@@ -182,7 +184,7 @@ VGMSTREAM* init_vgmstream_ea_sbr_harmony(STREAMFILE* sf) {
                 continue;
         }
         else {
-            goto fail;
+            return NULL;
         }
 
         snprintf(sound_name, STREAM_NAME_SIZE, "DSET %08x/%04d", dset_id, local_target);

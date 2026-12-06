@@ -509,8 +509,12 @@ static int make_group_random(txtp_header_t* txtp, txtp_group_t* grp, int positio
     /* 0=actually random for fun and testing, but undocumented since random music is kinda weird, may change anytime
      * (plus foobar caches song duration unless .txtp is modifies, so it can get strange if randoms are too different) */
     if (selected < 0) {
-        static int random_seed = 0;
-        srand(((unsigned)txtp) + random_seed++); /* whatevs */
+        static unsigned int random_seed = 0;
+        // whatevs, maybe should use time() or such
+        uintptr_t ptrseed = (uintptr_t)txtp;
+        unsigned seed = (unsigned)(ptrseed + random_seed++);
+
+        srand(seed);
         selected = (rand() % count); /* 0..count-1 */
         //;VGM_LOG("TXTP: autoselected random %i\n", selected);
     }

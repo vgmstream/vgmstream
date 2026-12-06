@@ -33,10 +33,12 @@ static bool reset_buf(libvgmstream_priv_t* priv) {
     priv->buf.sample_size = output_sample_size;
     priv->buf.channels = output_channels;
 
-    int max_bytes = priv->buf.max_samples * max_sample_size * max_channels;
-    priv->buf.data = malloc(max_bytes);
-    if (!priv->buf.data) return false;
+    size_t max_bytes = priv->buf.max_samples * max_sample_size * max_channels;
+    void* buf = malloc(max_bytes);
+    if (!buf)
+        return false;
 
+    priv->buf.data = buf;
     priv->buf.initialized = true;
     return true;
 }

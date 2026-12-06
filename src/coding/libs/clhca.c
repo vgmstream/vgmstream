@@ -211,16 +211,15 @@ static unsigned int bitreader_peek(clData* br, int bits_read) {
     const unsigned int bit_rem = bit_pos & 7;
     const unsigned int bit_size = br->size;
     unsigned int v = 0;
-    unsigned int bit_offset, bits_left;
+    unsigned int bit_offset;
 
-    if (bit_pos + bits_read > bit_size)
+    if (bits_read < 0 || bit_pos > bit_size || bits_read > bit_size - bit_pos)
         return v;
     if (bits_read == 0) /* may happen when resolution is 0 (dequantize_coefficients) */
         return v;
 
     bit_offset = bits_read + bit_rem;
-    bits_left = bit_size - bit_pos;
-    if (bits_left >= 32 && bit_offset >= 25) {
+    if (bit_offset >= 25) {
         static const unsigned int mask[8] = {
                 0xFFFFFFFF,0x7FFFFFFF,0x3FFFFFFF,0x1FFFFFFF,
                 0x0FFFFFFF,0x07FFFFFF,0x03FFFFFF,0x01FFFFFF
@@ -233,7 +232,7 @@ static unsigned int bitreader_peek(clData* br, int bits_read) {
         v &= mask[bit_rem];
         v >>= 32 - bit_rem - bits_read;
     }
-    else if (bits_left >= 24 && bit_offset >= 17) {
+    else if (bit_offset >= 17) {
         static const unsigned int mask[8] = {
                 0xFFFFFF,0x7FFFFF,0x3FFFFF,0x1FFFFF,
                 0x0FFFFF,0x07FFFF,0x03FFFF,0x01FFFF
@@ -245,7 +244,7 @@ static unsigned int bitreader_peek(clData* br, int bits_read) {
         v &= mask[bit_rem];
         v >>= 24 - bit_rem - bits_read;
     }
-    else if (bits_left >= 16 && bit_offset >= 9) {
+    else if (bit_offset >= 9) {
         static const unsigned int mask[8] = {
                 0xFFFF,0x7FFF,0x3FFF,0x1FFF,0x0FFF,0x07FF,0x03FF,0x01FF
         };
