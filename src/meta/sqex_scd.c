@@ -218,7 +218,6 @@ VGMSTREAM* init_vgmstream_sqex_scd(STREAMFILE* sf) {
     if (name_offset)
         read_string(vgmstream->stream_name, STREAM_NAME_SIZE, name_offset, sf);
 
-    // codecs seem ifdef'd in code (only used ones exists in exe)
     switch (codec) {
         case 0x00:      /* PCM BE [Drakengard 3 (PS3)] */
         case 0x01:      /* PCM LE [Kingdom Hearts HD II.8 Final Chapter Prologue (PS4)] */
@@ -228,9 +227,9 @@ VGMSTREAM* init_vgmstream_sqex_scd(STREAMFILE* sf) {
 
             vgmstream->num_samples = pcm16_bytes_to_samples(stream_size, channels);
             if (loop_flag) {
-                // TODO: not seen, assume samples (hopefully bugs are reported; wrong loop-bytes would silently be disabled)
+                // TODO: not seen, assume samples (hopefully bugs are reported, wrong loop-bytes would silently be disabled)
                 vgmstream->loop_start_sample = loop_start; //pcm16_bytes_to_samples(loop_start, channels);
-                vgmstream->loop_end_sample = loop_end; //pcm16_bytes_to_samples(loop_end, channels);
+                vgmstream->loop_end_sample = loop_end; //+ 1? //pcm16_bytes_to_samples(loop_end, channels);
             }
             break;
 
@@ -275,6 +274,7 @@ VGMSTREAM* init_vgmstream_sqex_scd(STREAMFILE* sf) {
             break;
         }
 #endif
+
         case 0x0C:      /* MS ADPCM [Final Fantasy XIV (PC) sfx] */
         case 0x17:      /* MS ADPCM [Dragon Quest X (Switch)] (no diffs except frame size?) */
             vgmstream->coding_type = coding_MSADPCM;
@@ -283,11 +283,13 @@ VGMSTREAM* init_vgmstream_sqex_scd(STREAMFILE* sf) {
             /* WAVEFORMATEX in extradata_offset */
             if (!msadpcm_check_coefs(sf, extradata_offset + 0x14))
                 goto fail;
-            
+
             vgmstream->num_samples = msadpcm_bytes_to_samples(stream_size, vgmstream->frame_size, vgmstream->channels);
             vgmstream->loop_start_sample = loop_start;
             vgmstream->loop_end_sample = loop_end;
-            if (codec == 0x0c) // loops seem very rare [se_ui.scd]
+
+            // 0x0c loops seem very rare and need +1, unlike 0x17 (0x15 also adds +1) [se_ui.scd]
+            if (codec == 0x0c)
                 vgmstream->loop_end_sample += 1;
             break;
 
@@ -306,27 +308,27 @@ VGMSTREAM* init_vgmstream_sqex_scd(STREAMFILE* sf) {
             vgmstream->num_samples = read_32bit(start_offset+0x00,sf);
             if (loop_flag) {
                 vgmstream->loop_start_sample = loop_start;
-                vgmstream->loop_end_sample = loop_end + 1; //TODO see is +1 is needed
+                vgmstream->loop_end_sample = loop_end + 1;
             }
-            
+
             start_offset += vgmstream->interleave_first_skip;
-        
+
             break;
         }
 
 #ifdef VGM_USE_FFMPEG
         case 0x0B: {    /* XMA2 [Final Fantasy (X360), Lightning Returns (X360) sfx, Kingdom Hearts 2.8 (X1)] */
-            /* extradata:
-             * 0x00: fmt0x166 header (BE X360, LE XBone)
-             * 0x34: seek table */
+            /* extradata */
+            // 0x00: fmt 0x166 header (BE X360, LE XBone)
+            // 0x34: seek table
             vgmstream->codec_data = init_ffmpeg_xma_chunk(sf, start_offset, stream_size, extradata_offset, 0x34);
             if (!vgmstream->codec_data) goto fail;
             vgmstream->coding_type = coding_FFmpeg;
             vgmstream->layout_type = layout_none;
 
             xma2_parse_fmt_chunk_extra(sf, extradata_offset, NULL, &vgmstream->num_samples, NULL, NULL, big_endian);
-            vgmstream->loop_start_sample = loop_start; /* same loops in chunk */
-            vgmstream->loop_end_sample = loop_end;
+            vgmstream->loop_start_sample = loop_start; // same loops in chunk
+            vgmstream->loop_end_sample = loop_end; // not +1
 
             xma_fix_raw_samples(vgmstream, sf, start_offset, stream_size, extradata_offset, 1,1);
             break;
