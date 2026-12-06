@@ -517,10 +517,12 @@ static int read_huffman_symbol(bitstream_t* is, const at9_codebook_t* codebook) 
 /* Unpacks N values per huffman symbol. */
 // OG: hc_ungrp_at9
 static void ungroup_huffman_codes(float* spectrum, float step, int qu_coefs, int value_count, int value_bits, int value_mask, const int16_t* symbols) {
+    // OG only handles these cases in 3 ifs per value_count 1/2/4, but qu_coefs can only be 2/4/8/16, so div is equivalent
     int groups = qu_coefs / value_count;
 
     for (int i = 0; i < groups; i++) {
         int value = symbols[i];
+
         for (int j = value_count - 1; j >= 0; j--) {
             int coef = sign_extend(value & value_mask, value_bits);
 
@@ -572,7 +574,7 @@ static int get_qu_size_index(int qu_coefs) {
 /* read spectrum coefs */
 // OG: unpack_spec_at9
 static void unpack_spectrum(at9_core_t* core, bitstream_t* is, at9_channel_temp_t* channel_temp, int qu_count) {
-    int16_t symbols[16];
+    int16_t symbols[16] = {0};
 
     clear_spectrum(channel_temp, AT9_MAX_COEFS);
 
@@ -588,8 +590,8 @@ static void unpack_spectrum(at9_core_t* core, bitstream_t* is, at9_channel_temp_
             int codebook_set = channel_temp->codebook_sets[qu];
             const at9_codebook_t* codebook = &spectrum_codebooks[codebook_set][wl_index - 1][size_index];
 
-            int groups = qu_coefs >> codebook->value_shift;
-            for (int i = 0; i < groups; i++) {
+            int symbol_count = qu_coefs >> codebook->value_shift;
+            for (int i = 0; i < symbol_count; i++) {
                 symbols[i] = read_huffman_symbol(is, codebook);
             }
 
@@ -629,7 +631,7 @@ static void unpack_spectrum_lfe(bitstream_t* is, at9_channel_temp_t* channel_tem
 
 /* V3: libs have this as part of unpack_spectrum() with some block_type checks, but separate it here to simplify and keep OG style */
 static void unpack_spectrum_vib(at9_core_t* core, bitstream_t* is, at9_channel_temp_t* channel_temp, int qu_count) {
-    int16_t symbols[16];
+    int16_t symbols[16] = {0};
 
     clear_spectrum(channel_temp, AT9_MAX_COEFS);
 
@@ -643,8 +645,8 @@ static void unpack_spectrum_vib(at9_core_t* core, bitstream_t* is, at9_channel_t
             int qu_coefs = 2;
             const at9_codebook_t* codebook = &spectrum_codebooks_vib[wl_index - 1];
 
-            int groups = qu_coefs >> codebook->value_shift;
-            for (int i = 0; i < groups; i++) {
+            int symbol_count = qu_coefs >> codebook->value_shift;
+            for (int i = 0; i < symbol_count; i++) {
                 symbols[i] = read_huffman_symbol(is, codebook);
             }
 

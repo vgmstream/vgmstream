@@ -14,10 +14,12 @@ typedef struct {
 
     int total_subsongs;
 
-    int channels;
+    int streams;
     int sample_rate;
     int num_samples;
     uint8_t codec;
+    uint8_t stream_channels[AWC_MAX_MUSIC_STREAMS];
+    int channels;
 
     int block_count;
     int block_chunk;
@@ -25,26 +27,26 @@ typedef struct {
     uint32_t tags_offset;
     uint32_t stream_offset;
     uint32_t stream_size;
-    uint32_t vorbis_offset[AWC_MAX_MUSIC_CHANNELS];
+    uint32_t vorbis_offset[AWC_MAX_MUSIC_STREAMS];
 
     /* stream+music only */
-    uint32_t channel_hash[AWC_MAX_MUSIC_CHANNELS];
+    uint32_t stream_hash[AWC_MAX_MUSIC_STREAMS];
     struct {
         uint32_t hash_id;
         int tag_count;
-    } stream_info[AWC_MAX_MUSIC_CHANNELS];
-} awc_header;
+    } stream_info[AWC_MAX_MUSIC_STREAMS];
+} awc_header_t;
 
-static int parse_awc_header(STREAMFILE* sf, awc_header* awc);
+static int parse_awc_header(STREAMFILE* sf, awc_header_t* awc);
 
-static layered_layout_data* build_layered_awc(STREAMFILE* sf, awc_header* awc);
+static layered_layout_data* build_layered_awc(STREAMFILE* sf, awc_header_t* awc);
 
 
 /* AWC - Audio Wave Container from RAGE (Rockstar Advanced Game Engine) [GTA5 (multi), Red Dead Redemption (multi), Max Payne 3 (multi)] */
 VGMSTREAM* init_vgmstream_awc(STREAMFILE* sf) {
     VGMSTREAM* vgmstream = NULL;
     STREAMFILE* sf_body = NULL;
-    awc_header awc = {0};
+    awc_header_t awc = {0};
 
 
     /* checks */
@@ -54,7 +56,7 @@ VGMSTREAM* init_vgmstream_awc(STREAMFILE* sf) {
         return NULL;
 
     if (awc.is_encrypted) {
-        /* seen in GTA5 PC/PS4, music or sfx (not all files) */
+        // seen in GTA5 PC/PS4, music or sfx (not all files)
         sf_body = setup_awcd_streamfile(sf, awc.stream_offset, awc.stream_size, awc.block_chunk);
         if (!sf_body) {
             vgm_logi("AWC: encrypted data found, needs .awckey\n");
@@ -78,15 +80,15 @@ VGMSTREAM* init_vgmstream_awc(STREAMFILE* sf) {
 
 
     switch(awc.codec) {
-        case 0x00:      /* PCM (PC) sfx, very rare, lower sample rates? [Max Payne 3 (PC)] */
-        case 0x01:      /* PCM (PC/PS3) sfx, rarely */
+        case AWC_CODEC_PCM16LE: // [Max Payne 3 (PC)] sfx, very rare, lower sample rates */
+        case AWC_CODEC_PCM16BE: // [GTA V (PC/PS3)] sfx, rarely */
             if (awc.is_streamed) goto fail; /* blocked_awc needs to be prepared */
             vgmstream->coding_type = awc.big_endian ? coding_PCM16BE : coding_PCM16LE;
             vgmstream->layout_type = layout_interleave;
             vgmstream->interleave_block_size = 0x02;
             break;
 
-        case 0x04:      /* IMA (PC) */
+        case AWC_CODEC_IMA: // [GTA V (PC), Max Payne 3 (PC)]
             vgmstream->coding_type = coding_AWC_IMA;
             vgmstream->layout_type = awc.is_streamed ? layout_blocked_awc : layout_none;
             vgmstream->full_block_size = awc.block_chunk;
@@ -94,7 +96,7 @@ VGMSTREAM* init_vgmstream_awc(STREAMFILE* sf) {
             break;
 
 #ifdef VGM_USE_FFMPEG
-        case 0x05: {    /* XMA2 (X360) */
+        case AWC_CODEC_XMA2: { // [GTA V (X360), Max Payne 3 (X360), Red Dead Redemption (X360)]
             if (awc.is_streamed) {
                 vgmstream->layout_data = build_layered_awc(sf_body, &awc);
                 if (!vgmstream->layout_data) goto fail;
@@ -116,7 +118,7 @@ VGMSTREAM* init_vgmstream_awc(STREAMFILE* sf) {
 #endif
 
 #ifdef VGM_USE_MPEG
-        case 0x07: {    /* MPEG (PS3) */
+        case AWC_CODEC_MPEG: { // [GTA V (PS3), Max Payne 3 (PS3), Red Dead Redemption (PS3), GTA V EE (PC)]
             if (awc.is_streamed) {
                 vgmstream->layout_data = build_layered_awc(sf_body, &awc);
                 if (!vgmstream->layout_data) goto fail;
@@ -133,7 +135,7 @@ VGMSTREAM* init_vgmstream_awc(STREAMFILE* sf) {
 #endif
 
 #ifdef VGM_USE_VORBIS
-        case 0x08: {    /* Vorbis (PC) [Red Dead Redemption 2 (PC)] */
+        case AWC_CODEC_VORBIS: { // [Red Dead Redemption 2 (PC)]
             if (awc.is_streamed) {
                 vgmstream->layout_data = build_layered_awc(sf_body, &awc);
                 if (!vgmstream->layout_data) goto fail;
@@ -157,7 +159,7 @@ VGMSTREAM* init_vgmstream_awc(STREAMFILE* sf) {
 #endif
 
 #ifdef VGM_USE_ATRAC9
-        case 0x0F: {    /* ATRAC9 (PS4) [Red Dead Redemption (PS4)] */
+        case AWC_CODEC_ATRAC9: { // [Red Dead Redemption (PS4)]
             if (awc.is_streamed) {
                 vgmstream->layout_data = build_layered_awc(sf_body, &awc);
                 if (!vgmstream->layout_data) goto fail;
@@ -188,8 +190,8 @@ VGMSTREAM* init_vgmstream_awc(STREAMFILE* sf) {
         }
 #endif
 
-        case 0x0C:      /* DSP-sfx (Switch) */
-        case 0x10:      /* DSP-music (Switch) */
+        case AWC_CODEC_DSP_MEMORY:   // [Red Dead Redemption (Switch)-sfx]
+        case AWC_CODEC_DSP_STREAMED: // [Red Dead Redemption (Switch)-music]
             vgmstream->coding_type = coding_NGC_DSP;
             vgmstream->layout_type = awc.is_streamed ? layout_blocked_awc : layout_none;
             vgmstream->full_block_size = awc.block_chunk;
@@ -207,7 +209,7 @@ VGMSTREAM* init_vgmstream_awc(STREAMFILE* sf) {
             break;
 
 #ifdef VGM_USE_FFMPEG
-        case 0x0D: {    /* OPUS (PC) [Red Dead Redemption (PC)] */
+        case AWC_CODEC_OPUS_VBR: {
             if (awc.is_streamed) {
                 vgmstream->layout_data = build_layered_awc(sf_body, &awc);
                 if (!vgmstream->layout_data) goto fail;
@@ -215,14 +217,47 @@ VGMSTREAM* init_vgmstream_awc(STREAMFILE* sf) {
                 vgmstream->coding_type = coding_FFmpeg;
             }
             else {
-                VGM_LOG("AWC: unknown non-streamed Opus mode\n");
-                goto fail;
+                opus_config cfg = {0};
+
+                cfg.channels = awc.channels;
+
+                vgmstream->codec_data = init_ffmpeg_awc_vbr(sf_body, awc.stream_offset, awc.stream_size, &cfg);
+                if (!vgmstream->codec_data) goto fail;
+                vgmstream->coding_type = coding_FFmpeg;
+                vgmstream->layout_type = layout_none;
             }
             break;
         }
 #endif
 
-        case 0x11: {    /* RIFF-MSADPCM (PC) [Red Dead Redemption (PC)] */
+#ifdef VGM_USE_FFMPEG
+        case AWC_CODEC_OPUS_CBR: { // [Red Dead Redemption (PC/Android)]
+            if (awc.is_streamed) {
+                vgmstream->layout_data = build_layered_awc(sf_body, &awc);
+                if (!vgmstream->layout_data) goto fail;
+                vgmstream->layout_type = layout_layered;
+                vgmstream->coding_type = coding_FFmpeg;
+            }
+            else {
+                opus_config cfg = {0};
+
+                /* read from "D11A" frame header, see awc_streamfile.h */
+                uint32_t header_size = 0x70;
+                uint32_t frame_size_offset = awc.stream_offset + 0x04;
+
+                cfg.frame_size = read_u16le(frame_size_offset, sf); // always 0x50?
+                cfg.channels = awc.channels;
+
+                vgmstream->codec_data = init_ffmpeg_fixed_opus(sf_body, awc.stream_offset + header_size, awc.stream_size - header_size, &cfg);
+                if (!vgmstream->codec_data) goto fail;
+                vgmstream->coding_type = coding_FFmpeg;
+                vgmstream->layout_type = layout_none;
+            }
+            break;
+        }
+#endif
+
+        case AWC_CODEC_MSADPCM_RIFF: { // [Red Dead Redemption (PC)]
             if (awc.is_streamed) {
                 VGM_LOG("AWC: unknown streamed mode for codec 0x%02x\n", awc.codec);
                 goto fail;
@@ -289,7 +324,7 @@ fail:
  * - tags per stream
  * - data from tags (headers, tables, audio data, etc)
  */
-static int parse_awc_header(STREAMFILE* sf, awc_header* awc) {
+static int parse_awc_header(STREAMFILE* sf, awc_header_t* awc) {
     read_u64_t read_u64 = NULL;
     read_u32_t read_u32 = NULL;
     read_u16_t read_u16 = NULL;
@@ -325,7 +360,7 @@ static int parse_awc_header(STREAMFILE* sf, awc_header* awc) {
     offset = 0x10;
 
     /* flags = 8b (always FF) + 8b (actual flags) + 16b (version, 00=rarely, 01=common) */
-    if ((flags & 0xFF00FFFF) != 0xFF000001 || (flags & 0x00F00000)) {
+    if ((flags & 0xFF00FFFF) != 0xFF000001 || (flags & 0x00D00000) != 0) {
         VGM_LOG("AWC: unknown flags 0x%08x\n", flags);
         return false;
     }
@@ -333,6 +368,11 @@ static int parse_awc_header(STREAMFILE* sf, awc_header* awc) {
     /* stream tag starts (ex. stream#0 = 0, stream#1 = 4, stream#2 = 7: to read tags from stream#2 skip to 7th tag) */
     if (flags & 0x00010000)
         offset += 0x2 * entries;
+
+    /* some base hash + N hashes (alt hash method? music hash is still 0)*/
+    if (flags & 0x00200000) {
+        offset += 0x04 + 0x04 * entries;
+    }
 
     /* seems to indicate chunks are not ordered (ie. header structures from tags may go after data), usually for non-streams */
     //if (flags & 0x00020000)
@@ -342,14 +382,14 @@ static int parse_awc_header(STREAMFILE* sf, awc_header* awc) {
     //if (flags & 0x00040000)
     //    awc->is_multichannel = true;
 
-    /* encrypted data chunk (most of GTA5 PC for licensed audio) */
+    /* encrypted data chunk (most of GTA5 PC/PS4 for licensed audio) */
     if (flags & 0x00080000)
         awc->is_encrypted = true;
 
     /* When first stream hash/id is 0 AWC it has fake entry with info for all channels = music, sfx pack otherwise.
-     * sfx = N single streams, music = N interleaved mono channels (even for MP3/XMA/Vorbis/etc).
+     * sfx = N single streams, music = N interleaved mono streams (even for MP3/XMA/Vorbis/etc).
      * Channels set a stream hash/id that typically is one of the defined ones and its tags do apply to that
-     * channel, but rarely may not exist. Ex.:
+     * stream, but rarely may not exist. Ex.:
      * 
      * - bgm01.awc
      * Stream ID 00000000 (implicit: music stream, all others aren't used)
@@ -376,17 +416,19 @@ static int parse_awc_header(STREAMFILE* sf, awc_header* awc) {
      * to be a bug and are ignored (ex. RDR's ftr_harmonica_01, or RDR SW's countdown_song_01).
      */
 
-    awc->is_streamed = (read_u32(offset + 0x00,sf) & 0x1FFFFFFF) == 0x00000000; /* first stream's hash/id is 0 */
-    if (awc->is_streamed) { /* music with N channels, other streams aren't used ignored */
+    awc->is_streamed = (read_u32(offset + 0x00,sf) & 0x1FFFFFFF) == 0x00000000; // first stream's hash/id is 0
+    if (awc->is_streamed) {
+        // music with N streams, other streams aren't used ignored
         awc->total_subsongs = 1;
         target_subsong = 1;
         /* array access below */
-        if (entries > AWC_MAX_MUSIC_CHANNELS) {
+        if (entries > AWC_MAX_MUSIC_STREAMS) {
             VGM_LOG("AWC: too many entries\n");
             return false;
         }
     }
-    else { /* sfx pack, each stream is a sound */
+    else {
+        // sfx pack, each stream is a sound
         awc->total_subsongs = entries;
         if (target_subsong == 0) target_subsong = 1;
         if (target_subsong < 0 || target_subsong > awc->total_subsongs || awc->total_subsongs < 1) return false;
@@ -424,60 +466,75 @@ static int parse_awc_header(STREAMFILE* sf, awc_header* awc) {
         uint32_t tag_size   = ((tag_header >> 28) & 0x0FFFFFFF); /* 28b */
         uint32_t tag_offset = ((tag_header >>  0) & 0x0FFFFFFF); /* 28b */
 
-        /* types are apparently part of a hash derived from a word ("data", "format", etc). */
+        /* tags from lower u8 of a JOAAT hash */
         switch(tag_type) {
-            case 0x55: /* data */
+            case 0x55: // audio start ("data")
                 awc->stream_offset = tag_offset;
                 awc->stream_size = tag_size;
                 break;
 
-            case 0x48: /* music header */
+            case 0x48: // music header ("streamformat")
                 if (!awc->is_streamed) {
-                    VGM_LOG("AWC: music header found but not streamed\n");
+                    VGM_LOG("AWC: stream header found but not streamed\n");
                     return false;
                 }
 
                 awc->block_count = read_u32(tag_offset + 0x00,sf);
                 awc->block_chunk = read_u32(tag_offset + 0x04,sf);
-                awc->channels    = read_u32(tag_offset + 0x08,sf);
+                awc->streams     = read_u32(tag_offset + 0x08,sf);
+                // 0x0c: stream headers
 
-                if (awc->channels > AWC_MAX_MUSIC_CHANNELS) {
-                    VGM_LOG("AWC: too many music channels\n");
+                if (awc->streams > AWC_MAX_MUSIC_STREAMS) {
+                    VGM_LOG("AWC: too many streams\n");
                     return false;
                 }
 
-                if (awc->channels != entries - 1) { /* not counting id-0 */
-                    VGM_LOG("AWC: number of music channels doesn't match entries\n");
-                    /* extremely rare but doesn't seem to matter, some streams are dummies (RDR2 STREAMS/ABIGAIL_HUMMING_*) */ 
+                if (awc->streams != entries - 1) { // not counting first (id=0 / music info)
+                    VGM_LOG("AWC: number of streams doesn't match entries\n");
+                    // extremely rare but doesn't seem to matter, some streams are dummies (RDR2 STREAMS/ABIGAIL_HUMMING_*)
                     //return false;
                 }
 
-                for (int ch = 0; ch < awc->channels; ch++) {
-                    int num_samples, sample_rate, codec;
+                /* read stream headers */
+                for (int stream = 0; stream < awc->streams; stream++) {
+                    uint32_t offset = tag_offset + 0x0c + 0x10 * stream;
+                    int num_samples, sample_rate, codec, config;
 
-                    awc->channel_hash[ch] = read_u32(tag_offset + 0x0c + 0x10*ch + 0x00,sf);  /* reference, for vorbis */
-                    num_samples = read_u32(tag_offset + 0x0c + 0x10*ch + 0x04,sf);
-                    /* 0x08: headroom */
-                    sample_rate = read_u16(tag_offset + 0x0c + 0x10*ch + 0x0a,sf);
-                    codec = read_u8(tag_offset + 0x0c + 0x10*ch + 0x0c,sf);
-                    /* 0x0d(8): round size? */
-                    /* 0x0e: unknown (zero/-1, loop flag? BOB_FINALE_1_A.awc, but also set in stingers) */
+                    awc->stream_hash[stream] = read_u32(offset + 0x00,sf);  // for vorbis
+                    num_samples = read_u32(offset + 0x04,sf);
+                    // 0x08: headroom
+                    sample_rate = read_u16(offset + 0x0a,sf);
+                    codec = read_u8(offset + 0x0c,sf);
+                    config = read_u8(offset + 0x0d,sf);
 
-                    /* validate channels differences */
+                    if (codec == AWC_CODEC_OPUS_VBR) {
+                        awc->stream_channels[stream] = config; // mono/stereo only? (stereo xN stream layers is used rather than multichannel)
+                        num_samples = num_samples / awc->stream_channels[stream]; // total samples is sum of all streams
+                    }
+                    else {
+                        // value is reserved/0 for all codecs except MPEG, which always sets 0x0a (unknown meaning)
+                        awc->stream_channels[stream] = 1;
+                    }
+                    // 0x0e: loop start? (-1/zero, see BOB_FINALE_1_A.awc but also set in stingers)
+
+                    awc->channels += awc->stream_channels[stream];
+
+
+                    /* validate stream differences */
                     if ((awc->num_samples && !(awc->num_samples >= num_samples - 10 && awc->num_samples <= num_samples + 10)) ||
                         (awc->sample_rate && awc->sample_rate != sample_rate)) {
-                        VGM_LOG("AWC: found header diffs in channel %i, ns=%i vs %i, sr=%i vs %i\n",
-                                ch, awc->num_samples, num_samples, awc->sample_rate, sample_rate);
+                        VGM_LOG("AWC: found header diffs in stream %i, ns=%i vs %i, sr=%i vs %i\n",
+                                stream, awc->num_samples, num_samples, awc->sample_rate, sample_rate);
                         /* sometimes (often cutscenes in Max Payne 3 and RDR DLC) channels have sample diffs,
                          * probably one stream is simply silent after its samples end */
                     }
 
                     if ((awc->codec && awc->codec != codec)) {
-                        VGM_LOG("AWC: found header diffs in channel %i, c=%i vs %i\n", ch, awc->codec, codec);
+                        VGM_LOG("AWC: found header diffs in stream %i, c=%i vs %i\n", stream, awc->codec, codec);
                         return false;
                     }
 
-                    if (awc->num_samples < num_samples) /* use biggest channel */
+                    if (awc->num_samples < num_samples) /* use biggest stream */
                         awc->num_samples = num_samples;
                     awc->sample_rate = sample_rate;
                     awc->codec = codec;
@@ -485,90 +542,109 @@ static int parse_awc_header(STREAMFILE* sf, awc_header* awc) {
 
                 break;
 
-            case 0xFA: /* sfx header */
+            case 0xFA: // sfx header ("format")
                 if (awc->is_streamed) {
-                    VGM_LOG("AWC: sfx header found but streamed\n");
-                    break; //return false; // rare (RDR PC/Switch)
+                    VGM_LOG("AWC: sfx header found but streamed (ignored)\n");
+                    break; // rare mix of base stream with music header + sub-streams with sfx headers (RDR PC/Switch)
                 }
 
                 awc->num_samples = read_u32(tag_offset + 0x00,sf);
-                /* 0x04: -1? (loop related?) */
+                // 0x04: loop start? (-1/0)
                 awc->sample_rate = read_u16(tag_offset + 0x08,sf);
-                /* 0x0a: headroom */
-                /* 0x0c: unknown (loop related?) */
-                /* 0x0e: unknown (loop related?) */
-                /* 0x10: unknown (loop related?) */
-                /* 0x12: null? */
+                // 0x0a: headroom
+                // 0x0c: loop start block?
+                // 0x0e: loop end block?
+                // 0x10: total blocks?
+                // 0x12: null?
                 awc->codec = read_u8(tag_offset + 0x13, sf);
-                /* 0x14: ? (PS3 only, for any codec) */
+                // 0x14: ? (PS3 only, for any codec)
 
+                awc->streams = 1;
                 awc->channels = 1;
                 break;
 
-            case 0x76: /* sfx header for vorbis */
+            case 0x76: { // sfx header for vorbis/opus ("format2")
+                int config;
                 if (awc->is_streamed) {
                     VGM_LOG("AWC: sfx header found but streamed\n");
                     return false;
                 }
 
                 awc->num_samples = read_u32(tag_offset + 0x00,sf);
-                /* 0x04: -1? */
+                // 0x04: loop start? (-1/0)
                 awc->sample_rate = read_u16(tag_offset + 0x08,sf);
-                /* 0x0a: headroom */
-                /* 0x0c: unknown */
-                /* 0x0e: unknown */
-                /* 0x10: unknown */
-                awc->codec = read_u8(tag_offset + 0x1c, sf); /* 16b? */
-                /* 0x1e: vorbis setup size */
-                if (read_u16(tag_offset + 0x1e,sf))/* rarely not set and uses a tag below */
-                    awc->vorbis_offset[0] = tag_offset + 0x20; /* data up to vorbis setup size */
+                // 0x0a: headroom
+                // 0x0c: loop start block?
+                // 0x0e: loop end block?
+                // 0x10: total blocks?
+                // 0x12: ?
+                // 0x14: ?
+                // 0x18: ?
+                awc->codec = read_u8(tag_offset + 0x1c, sf);
+                config = read_u8(tag_offset + 0x1d, sf);
+                // 0x1e: vorbis setup size
+                if (read_u16(tag_offset + 0x1e,sf)) // rarely not set and uses a tag below
+                    awc->vorbis_offset[0] = tag_offset + 0x20; // data up to vorbis setup size
 
-                awc->channels = 1;
+                if (awc->codec == AWC_CODEC_OPUS_VBR) {
+                    awc->channels = config;
+                    if (config>1)
+                    return false;
+                    //awc->num_samples = awc->num_samples / awc->channels; // total samples is sum of all streams //TODO: check?
+                }
+                else {
+                    // value is reserved/0
+                    awc->channels = 1;
+                }
+                   
+                awc->streams = 1;
                 break;
+            }
 
-            case 0x7F: /* vorbis setup */
+            case 0x7F: // vorbis setup
                 if (awc->is_streamed) {
-                    /* music stream doesn't have this (instead every channel-strem have one, parsed later) */
+                    /* music stream doesn't have this (instead every channel-straem have one, parsed later) */
                     VGM_LOG("AWC: vorbis setup found but streamed\n");
                     return false;
                 }
 
-                /* very rarely used for sfx: SS_AM/GESTURE01.awc */
+                //*very rarely used for sfx: SS_AM/GESTURE01.awc
                 awc->vorbis_offset[0] = tag_offset;
                 break;
 
-            case 0x68: /* midi data [Red Dead Redemption 2 (PC)] */
-                /* set fake info so awc doesn't break */
+            case 0x68: // midi data [Red Dead Redemption 2 (PC)]
+                // set fake info so awc doesn't break
                 awc->stream_offset = tag_offset;
                 awc->stream_size = tag_size;
 
                 awc->num_samples = 48000;
                 awc->sample_rate = 48000;
                 awc->codec = 0xFF;
+                awc->streams = 1;
                 awc->channels = 1;
                 break;
 
-            case 0xA3: /* block-to-sample table (32b x number of blocks w/ num_samples at the start of each block)
-                        * or frame-size table (16b x number of frames) in some cases (ex. sfx+mpeg but not sfx+vorbis) */
-            case 0xBD: /* events (32bx4): type_hash, params_hash, timestamp_ms, flags */
-            case 0x5C: /* animation/RSC info? */
-            case 0x81: /* animation/CSR info? */
-            case 0x36: /* list of hash-things? */
-            case 0x2B: /* events/sizes? */
-            default:   /* 0x68=midi?, 0x5A/0xD9=? */
+            case 0xA3: // block-to-sample table (32b x number of blocks w/ num_samples at the start of each block)
+                       // or frame-size table (16b x number of frames) in some cases (ex. sfx+mpeg but not sfx+vorbis) ("seektable")
+            case 0xBD: // events (32bx4) = type_hash, params_hash, timestamp_ms, flags ("markers")
+            case 0x5C: // animation/RSC info?
+            case 0x81: // animation/CSR info?
+            case 0x36: // list of hash-things?
+            case 0x2B: // events/sizes?
+            default:   // 0x5A/0xD9=?
                 //VGM_LOG("AWC: ignoring unknown tag 0x%02x\n", tag);
                 break;
         }
     }
 
-    /* in music mode there tags for other streams we don't use, except for vorbis. streams have vorbis setup info for channels, but
-     * channel<>stream order doesn't match, so we need to assign setup to channels. All setups seem to be the same though. */
-    if (awc->is_streamed && awc->codec == 0x08) {
+    /* In music mode, we only parse the first (base info) stream's tags, but other (per channel) streams may have them too (mostly useless).
+     * For Vorbis we need per-stream setups, but streams info isn't ordered like data and needs matching. All setups seem to be the same though. */
+    if (awc->is_streamed && awc->codec == AWC_CODEC_VORBIS) {
         offset = awc->tags_offset;
         offset += 0x08 * awc->stream_info[0].tag_count; /* ignore 1st/music stream */
 
-        for (int stream = 1; stream < entries; stream++) {
-            for (int tag = 0; tag < awc->stream_info[stream].tag_count; tag++) {
+        for (int entry_stream = 1; entry_stream < entries; entry_stream++) {
+            for (int tag = 0; tag < awc->stream_info[entry_stream].tag_count; tag++) {
                 uint64_t tag_header = read_u64(offset,sf);
                 uint8_t  tag_type   = ((tag_header >> 56) & 0xFF); /* 8b */
               //uint32_t tag_size   = ((tag_header >> 28) & 0x0FFFFFFF); /* 28b */
@@ -577,10 +653,10 @@ static int parse_awc_header(STREAMFILE* sf, awc_header* awc) {
                 switch(tag_type) {
                     case 0x7f: /* vorbis setup */
                         /* find which channel uses this stream's data */
-                        for (int ch = 0; ch < awc->channels; ch++) {
-                            if (awc->channel_hash[ch] == awc->stream_info[stream].hash_id) {
-                                awc->vorbis_offset[ch] = tag_offset;
-                                //awc->vorbis_size[ch] = tag_size; /* not needed (implicit)*/
+                        for (int stream = 0; stream < awc->streams; stream++) {
+                            if (awc->stream_hash[stream] == awc->stream_info[entry_stream].hash_id) {
+                                awc->vorbis_offset[stream] = tag_offset;
+                                //awc->vorbis_size[stream] = tag_size; // not needed (implicit)
                                 break;
                             }
                         }
@@ -604,15 +680,15 @@ static int parse_awc_header(STREAMFILE* sf, awc_header* awc) {
 
 /* ************************************************************************* */
 
-static VGMSTREAM* build_blocks_vgmstream(STREAMFILE* sf, awc_header* awc, int channel) {
+static VGMSTREAM* build_blocks_vgmstream(STREAMFILE* sf, awc_header_t* awc, int stream) {
     VGMSTREAM* vgmstream = NULL;
     STREAMFILE* temp_sf = NULL;
-    int block_channels = 1;
+    int block_channels = awc->stream_channels[stream];
     uint32_t substream_size, substream_offset;
 
 
     /* setup custom IO streamfile that removes AWC's odd blocks (not perfect but serviceable) */
-    temp_sf = setup_awc_streamfile(sf, awc->stream_offset, awc->stream_size, awc->block_chunk, awc->channels, channel, awc->codec, awc->big_endian, awc->is_new_mpeg);
+    temp_sf = setup_awc_streamfile(sf, awc->stream_offset, awc->stream_size, awc->block_chunk, awc->streams, stream, awc->codec, awc->big_endian, awc->is_new_mpeg);
     if (!temp_sf) goto fail;
 
     substream_offset = 0x00;
@@ -632,7 +708,7 @@ static VGMSTREAM* build_blocks_vgmstream(STREAMFILE* sf, awc_header* awc, int ch
 
     switch(awc->codec) {
 #ifdef VGM_USE_FFMPEG
-        case 0x05: {    /* XMA2 (X360) */
+        case AWC_CODEC_XMA2: {
             vgmstream->codec_data = init_ffmpeg_xma2_raw(temp_sf, substream_offset, substream_size, awc->num_samples, block_channels, awc->sample_rate, 0, 0);
             if (!vgmstream->codec_data) goto fail;
             vgmstream->coding_type = coding_FFmpeg;
@@ -643,7 +719,7 @@ static VGMSTREAM* build_blocks_vgmstream(STREAMFILE* sf, awc_header* awc, int ch
         }
 #endif
 #ifdef VGM_USE_MPEG
-        case 0x07: { /* MPEG (PS3) */
+        case AWC_CODEC_MPEG: { /* MPEG (PS3) */
             vgmstream->codec_data = init_mpeg_custom(temp_sf, substream_offset, &vgmstream->coding_type, block_channels, MPEG_STANDARD, NULL);
             if (!vgmstream->codec_data) goto fail;
             vgmstream->layout_type = layout_none;
@@ -651,12 +727,12 @@ static VGMSTREAM* build_blocks_vgmstream(STREAMFILE* sf, awc_header* awc, int ch
         }
 #endif
 #ifdef VGM_USE_VORBIS
-        case 0x08: {
+        case AWC_CODEC_VORBIS: {
             vorbis_custom_config cfg = {0};
 
-            cfg.channels = 1;
+            cfg.channels = block_channels;
             cfg.sample_rate = awc->sample_rate;
-            cfg.header_offset = awc->vorbis_offset[channel]; /* setup page goes separate */
+            cfg.header_offset = awc->vorbis_offset[stream]; /* setup page goes separate */
 
             /* note that it needs sf on init to read the header + start offset for later, and temp_sf on decode to read data */
             vgmstream->codec_data = init_vorbis_custom(sf, substream_offset, VORBIS_AWC, &cfg);
@@ -667,14 +743,28 @@ static VGMSTREAM* build_blocks_vgmstream(STREAMFILE* sf, awc_header* awc, int ch
         }
 #endif
 #ifdef VGM_USE_FFMPEG
-        case 0x0D: {
+        case AWC_CODEC_OPUS_VBR: {
+            opus_config cfg = {0};
+
+            cfg.channels = block_channels;
+
+            vgmstream->codec_data = init_ffmpeg_awc_vbr(temp_sf, substream_offset, substream_size, &cfg);
+            if (!vgmstream->codec_data) goto fail;
+            vgmstream->coding_type = coding_FFmpeg;
+            vgmstream->layout_type = layout_none;
+
+            break;
+        }
+#endif
+#ifdef VGM_USE_FFMPEG
+        case AWC_CODEC_OPUS_CBR: {
             opus_config cfg = {0};
 
             /* read from first block (all blocks have it but same thing), see awc_streamfile.h */
-            uint32_t frame_size_offset = awc->stream_offset + 0x10 * awc->channels + 0x70 * channel + 0x04;
+            uint32_t frame_size_offset = awc->stream_offset + 0x10 * awc->streams + 0x70 * stream + 0x04;
 
             cfg.frame_size = read_u16le(frame_size_offset, sf); // always 0x50?
-            cfg.channels = 1;
+            cfg.channels = block_channels;
 
             vgmstream->codec_data = init_ffmpeg_fixed_opus(temp_sf, substream_offset, substream_size, &cfg);
             if (!vgmstream->codec_data) goto fail;
@@ -685,11 +775,11 @@ static VGMSTREAM* build_blocks_vgmstream(STREAMFILE* sf, awc_header* awc, int ch
         }
 #endif
 #ifdef VGM_USE_ATRAC9
-        case 0x0F: {
+        case AWC_CODEC_ATRAC9: {
             atrac9_config cfg = {0};
 
             /* read from first block (all blocks have it but same thing), see awc_streamfile.h */
-            uint32_t extradata_offset = awc->stream_offset + 0x10 * awc->channels + 0x70 * channel + 0x0c;
+            uint32_t extradata_offset = awc->stream_offset + 0x10 * awc->streams + 0x70 * stream + 0x0c;
 
             cfg.channels = block_channels;
             cfg.encoder_delay = 0; //?
@@ -722,7 +812,8 @@ fail:
 
 /* Make layers per channel for AWC's abhorrent blocks (see read_awb_block).
  *
- * A "music" .awc has N channels = N streams (each using their own mono decoder) chunked in "blocks".
+ * A "music" .awc has N channels = N streams chunked in "blocks". Originally the engine could only
+ * do mono streams but later added support for multi-channel (OPUS-VBR).
  * Each block then has header + seek table + etc for all channels. But when blocks change, each channel
  * may have a "skip samples" value and blocks repeat some data from last block, so output PCM must be
  * discarded to avoid channels desyncing. Channels in a block don't need to have the same number of samples.
@@ -731,19 +822,19 @@ fail:
  * For most repeated data seems to be exact copies of prev block, so data can be skipped (rather than samples) and still get
  * proper non-desynced audio. This data is probably needed to reset decoders between seekable blocks.
  */
-static layered_layout_data* build_layered_awc(STREAMFILE* sf, awc_header* awc) {
+static layered_layout_data* build_layered_awc(STREAMFILE* sf, awc_header_t* awc) {
     layered_layout_data* data = NULL;
 
     // ugly trash to detect AWC's vile MPEG behaviors
-    awc->is_new_mpeg = is_mpeg_new_skip(sf, awc->stream_offset, awc->stream_size, awc->block_chunk, awc->channels, awc->codec, awc->big_endian);
+    awc->is_new_mpeg = is_mpeg_new_skip(sf, awc->stream_offset, awc->stream_size, awc->block_chunk, awc->streams, awc->codec, awc->big_endian);
     //;VGM_LOG("AWC: detected MPEG type %s\n", awc->is_new_mpeg ? "new skip" : "old skip");
 
     /* init layout */
-    data = init_layout_layered(awc->channels);
+    data = init_layout_layered(awc->streams);
     if (!data) goto fail;
 
     /* open each layer subfile */
-    for (int i = 0; i < awc->channels; i++) {
+    for (int i = 0; i < awc->streams; i++) {
         data->layers[i] = build_blocks_vgmstream(sf, awc, i);
         if (!data->layers[i]) goto fail;
     }

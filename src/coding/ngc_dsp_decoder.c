@@ -107,16 +107,20 @@ static void decode_ngc_dsp_subint_internal(VGMSTREAMCHANNEL * stream, sample_t *
 /* decode DSP with byte-interleaved frames (ex. 0x08: 1122112211221122) */
 void decode_ngc_dsp_subint(VGMSTREAMCHANNEL * stream, sample_t * outbuf, int channelspacing, int32_t first_sample, int32_t samples_to_do, int channel, int interleave) {
     uint8_t frame[0x08];
-    int i;
-    int frames_in = first_sample / 14;
 
-    for (i = 0; i < 0x08; i++) {
+    int frames_in = first_sample / 14;
+    if (!interleave) {
+        VGM_LOG("DSP SUBINT: no interleave\n");
+        return;
+    }
+
+    for (int i = 0; i < 0x08; i++) {
         /* base + current frame + subint section + subint byte + channel adjust */
-        frame[i] = read_8bit(
+        frame[i] = read_u8(
                 stream->offset
                 + frames_in*(0x08*channelspacing)
-                + i/interleave * interleave * channelspacing
-                + i%interleave
+                + i / interleave * interleave * channelspacing
+                + i % interleave
                 + interleave * channel, stream->streamfile);
     }
 

@@ -362,7 +362,7 @@ VGMSTREAM* init_vgmstream_wbnd_sdbk(STREAMFILE* sf, STREAMFILE* sf_xsb) {
     }
     else if (xwb.codec == OGG) {
         /* Oddworld: Stranger's Wrath (iOS/Android) */
-        xwb.num_samples = xwb.stream_size / (2 * xwb.channels); /* uncompressed bytes */
+        xwb.num_samples = pcm16_bytes_to_samples(xwb.stream_size, xwb.channels); // stream size is uncompressed PCM bytes
         xwb.stream_size = xwb.loop_end;
         xwb.loop_start = 0;
         xwb.loop_end = 0;
@@ -378,7 +378,7 @@ VGMSTREAM* init_vgmstream_wbnd_sdbk(STREAMFILE* sf, STREAMFILE* sf_xsb) {
         xwb.codec = DSP;
     }
     else if (xwb.version == XACT3_0_MAX && (xwb.codec == XMA2 || xwb.codec == PCM)
-            && xwb.bits_per_sample == 0x01 && xwb.block_align == 0x02*xwb.channels
+            && xwb.bits_per_sample == 0x01 && xwb.block_align == 0x02 * xwb.channels
             && is_id32be(xwb.stream_offset, sf, "RIFF") /* clashes with XMA2 */
             /*&& xwb.data_size == 0x4e0a1000*/) { /* some kind of id in Stardew Valley? */
         /* Stardew Valley (Vita), Owlboy (PS4): standard RIFF with ATRAC9 */

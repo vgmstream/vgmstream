@@ -97,8 +97,8 @@ static size_t awcd_io_read(STREAMFILE* sf, uint8_t* dest, off_t offset, size_t l
  * OpenIV includes 2 keys, PC+PS4 (probably XBone uses its own key too). Unlike standard xxtea OpenIV only
  * has decryption.
  *
- * xxtea key is stored in exes  after being xored x4 by a game/platform specific 32-bit value, so the key
- * used by in other tools may need to be xored to match the final xxtea key.
+ * xxtea key used to decrypt is stored in exes after being xored x4 by a game/platform specific 32-bit value,
+ * so the key in other tools may need to be un-xored to match the final (plain) xxtea key we need.
  *
  * Keys must be provided externally, could autodetect but given T2 suing habits let's err on the side of caution. */
 static STREAMFILE* setup_awcd_streamfile(STREAMFILE* sf, uint32_t data_offset, uint32_t data_size, uint32_t block_size) {

@@ -1,6 +1,7 @@
 #include "meta.h"
 #include "../coding/coding.h"
 #include "../layout/layout.h"
+#include "../util/meta_utils.h"
 #include "sqex_streamfile.h"
 
 
@@ -9,7 +10,7 @@ static void scd_ogg_v2_decryption_callback(void* ptr, size_t size, size_t nmemb,
 static void scd_ogg_v3_decryption_callback(void* ptr, size_t size, size_t nmemb, void* datasource);
 #endif
 
-/* SCD - Square-Enix games (FF XIII, XIV) */
+/* .SCD - Square-Enix games [Final Fantasy XIII (PS3), Final Fantasy XIV (PC)] */
 VGMSTREAM* init_vgmstream_sqex_scd(STREAMFILE* sf) {
     VGMSTREAM* vgmstream = NULL;
     off_t start_offset, tables_offset, meta_offset, extradata_offset, name_offset = 0;
@@ -31,9 +32,11 @@ VGMSTREAM* init_vgmstream_sqex_scd(STREAMFILE* sf) {
     if (!check_extensions(sf, "scd"))
         return NULL;
 
+    /* From debug strings (ex. Drakengard 3) lib may be named "SEAD" and format simply "SCD" */
+
     /** main header **/
     big_endian = read_u8(0x0c,sf) == 0x01;
-    if (big_endian) { /* big endian flag */
+    if (big_endian) {
         //size_offset = 0x14;
         read_32bit = read_32bitBE;
         read_16bit = read_16bitBE;
@@ -43,16 +46,16 @@ VGMSTREAM* init_vgmstream_sqex_scd(STREAMFILE* sf) {
         read_16bit = read_16bitLE;
     }
 
-    /* v2: FFXIII demo (PS3), FFT0 test files (PC); v3: common; v4: Kingdom Hearts 2.8 (PS4) */
+    // v2: FFXIII demo (PS3), FFT0 test files (PC); v3: common; v4: Kingdom Hearts 2.8 (PS4)
     version = read_32bit(0x08,sf);
     if (version != 2 && version != 3 && version != 4)
         goto fail;
 
-    /* SSCF version? (older SSCFs from Crisis Core/FFXI X360 seem to be V3/2) */
+    // SSCF version? (older SSCFs from Crisis Core/FFXI X360 seem to be V3/2)
     if (read_u8(0x0d,sf) != 0x04)
         goto fail;
 
-    tables_offset = read_16bit(0x0e,sf); /* usually 0x30 or 0x20 */
+    tables_offset = read_16bit(0x0e,sf); // header size, usually 0x30 or 0x20
 
 #if 0
     /* FFXIII music_68tak.ps3.scd is 0x80 shorter? */
@@ -79,33 +82,20 @@ VGMSTREAM* init_vgmstream_sqex_scd(STREAMFILE* sf) {
 
     /* find meta_offset in table3 (headers) and total subsongs */
     {
-        int i;
         int headers_entries = read_16bit(tables_offset+0x04,sf);
         off_t headers_offset = read_32bit(tables_offset+0x0c,sf);
 
         if (target_subsong == 0) target_subsong = 1;
-        total_subsongs = 0;
-        meta_offset = 0;
-
-        /* manually find subsongs as entries can be dummy (ex. sfx banks in FF XIV or FF Type-0) */
-        for (i = 0; i < headers_entries; i++) {
-            off_t entry_offset = read_32bit(headers_offset + i*0x04,sf);
-
-            if (read_32bit(entry_offset+0x0c,sf) == -1)
-                continue; /* codec -1 when dummy */
-
-            total_subsongs++;
-            if (!meta_offset && total_subsongs == target_subsong) {
-                meta_offset = entry_offset;
-                target_entry = i;
-            }
-        }
+        total_subsongs = headers_entries;
 
         /* SCD can contain 0 entries too */
-        if (meta_offset == 0) {
+        if (total_subsongs == 0) {
             vgm_logi("SQEX SCD: bank has no subsongs (ignore)\n");
-            goto fail;
+            return NULL;
         }
+
+        target_entry = target_subsong - 1;
+        meta_offset = read_32bit(headers_offset + (target_subsong - 1) * 0x04, sf);
     }
 
     /** stream header **/
@@ -120,11 +110,11 @@ VGMSTREAM* init_vgmstream_sqex_scd(STREAMFILE* sf) {
     aux_chunk_count = read_32bit(meta_offset+0x1c,sf);
     /* 0x01e(2): unknown, seen in some FF XIV sfx (MSADPCM) */
 
-    loop_flag       = (loop_end > 0);
+    loop_flag       = (loop_end > loop_start); // OG check
     extradata_offset = meta_offset + 0x20;
     start_offset = extradata_offset + extradata_size;
 
-    /* only "MARK" chunk is known (some FF XIV PS3 have "STBL" but it's not counted) */
+    /* only "MARK" chunk is known (some FF XIV/Drakengard PS3 have "STBL" but it's not counted) */
     if (aux_chunk_count > 1 && aux_chunk_count < 0xFFFF) { /* some FF XIV Heavensward IMA sfx have 0x01000000 */
         VGM_LOG("SCD: unknown aux chunk count %i\n", aux_chunk_count);
         goto fail;
@@ -143,8 +133,8 @@ VGMSTREAM* init_vgmstream_sqex_scd(STREAMFILE* sf) {
 
         /* not very exact as table1 and table3 entries may differ in V3, not sure about V4 */
         if (info_entries == headers_entries) {
-            off_t entry_offset = read_16bit(info_offset + 0x04*target_entry,sf);
-            name_offset = entry_offset+0x30;
+            off_t entry_offset = read_16bit(info_offset + 0x04 * target_entry, sf);
+            name_offset = entry_offset + 0x30;
         }
     }
 
@@ -203,6 +193,11 @@ VGMSTREAM* init_vgmstream_sqex_scd(STREAMFILE* sf) {
     }
 #endif
 
+    if (codec == -1) {
+        sample_rate = 48000;
+        channels = 1;
+    }
+
 
     /* build the VGMSTREAM */
     vgmstream = allocate_vgmstream(channels, loop_flag);
@@ -215,18 +210,25 @@ VGMSTREAM* init_vgmstream_sqex_scd(STREAMFILE* sf) {
     if (name_offset)
         read_string(vgmstream->stream_name, STREAM_NAME_SIZE, name_offset, sf);
 
-    // codecs seem ifdef'd in code (only used ones exists in exe)
     switch (codec) {
+        case -1:        /* dummy/removed entry [Final Fantasy XIV (PC) sfx] */
+            vgmstream->coding_type = coding_SILENCE;
+            vgmstream->layout_type = layout_none;
+            vgmstream->num_samples = sample_rate;
+            meta_mark_dummy(vgmstream);
+            break;
+        
         case 0x00:      /* PCM BE [Drakengard 3 (PS3)] */
-        case 0x01:      /* PCM LE */
+        case 0x01:      /* PCM LE [Kingdom Hearts HD II.8 Final Chapter Prologue (PS4)] */
             vgmstream->coding_type = codec == 0x00 ? coding_PCM16BE : coding_PCM16LE;
             vgmstream->layout_type = layout_interleave;
             vgmstream->interleave_block_size = 0x02;
 
             vgmstream->num_samples = pcm16_bytes_to_samples(stream_size, channels);
             if (loop_flag) {
-                vgmstream->loop_start_sample = pcm16_bytes_to_samples(loop_start, channels);
-                vgmstream->loop_end_sample = pcm16_bytes_to_samples(loop_end, channels);
+                // TODO: not seen, assume samples (hopefully bugs are reported, wrong loop-bytes would silently be disabled)
+                vgmstream->loop_start_sample = loop_start; //pcm16_bytes_to_samples(loop_start, channels);
+                vgmstream->loop_end_sample = loop_end; //+ 1? //pcm16_bytes_to_samples(loop_end, channels);
             }
             break;
 
@@ -271,6 +273,7 @@ VGMSTREAM* init_vgmstream_sqex_scd(STREAMFILE* sf) {
             break;
         }
 #endif
+
         case 0x0C:      /* MS ADPCM [Final Fantasy XIV (PC) sfx] */
         case 0x17:      /* MS ADPCM [Dragon Quest X (Switch)] (no diffs except frame size?) */
             vgmstream->coding_type = coding_MSADPCM;
@@ -281,10 +284,12 @@ VGMSTREAM* init_vgmstream_sqex_scd(STREAMFILE* sf) {
                 goto fail;
 
             vgmstream->num_samples = msadpcm_bytes_to_samples(stream_size, vgmstream->frame_size, vgmstream->channels);
-            if (loop_flag) {
-                vgmstream->loop_start_sample = msadpcm_bytes_to_samples(loop_start, vgmstream->frame_size, vgmstream->channels);
-                vgmstream->loop_end_sample = msadpcm_bytes_to_samples(loop_end, vgmstream->frame_size, vgmstream->channels);
-            }
+            vgmstream->loop_start_sample = loop_start;
+            vgmstream->loop_end_sample = loop_end;
+
+            // 0x0c loops seem very rare and need +1, unlike 0x17 (0x15 also adds +1) [se_ui.scd]
+            if (codec == 0x0c)
+                vgmstream->loop_end_sample += 1;
             break;
 
         case 0x0A:      /* DSP ADPCM [Dragon Quest X (Wii)] */
@@ -304,25 +309,25 @@ VGMSTREAM* init_vgmstream_sqex_scd(STREAMFILE* sf) {
                 vgmstream->loop_start_sample = loop_start;
                 vgmstream->loop_end_sample = loop_end + 1;
             }
-            
+
             start_offset += vgmstream->interleave_first_skip;
-        
+
             break;
         }
 
 #ifdef VGM_USE_FFMPEG
         case 0x0B: {    /* XMA2 [Final Fantasy (X360), Lightning Returns (X360) sfx, Kingdom Hearts 2.8 (X1)] */
-            /* extradata:
-             * 0x00: fmt0x166 header (BE X360, LE XBone)
-             * 0x34: seek table */
+            /* extradata */
+            // 0x00: fmt 0x166 header (BE X360, LE XBone)
+            // 0x34: seek table
             vgmstream->codec_data = init_ffmpeg_xma_chunk(sf, start_offset, stream_size, extradata_offset, 0x34);
             if (!vgmstream->codec_data) goto fail;
             vgmstream->coding_type = coding_FFmpeg;
             vgmstream->layout_type = layout_none;
 
             xma2_parse_fmt_chunk_extra(sf, extradata_offset, NULL, &vgmstream->num_samples, NULL, NULL, big_endian);
-            vgmstream->loop_start_sample = loop_start; /* same loops in chunk */
-            vgmstream->loop_end_sample = loop_end;
+            vgmstream->loop_start_sample = loop_start; // same loops in chunk
+            vgmstream->loop_end_sample = loop_end; // not +1
 
             xma_fix_raw_samples(vgmstream, sf, start_offset, stream_size, extradata_offset, 1,1);
             break;
@@ -374,15 +379,16 @@ VGMSTREAM* init_vgmstream_sqex_scd(STREAMFILE* sf) {
             STREAMFILE* temp_sf = NULL;
 
             /* extradata (very similar to SEAD) */
-            // 00: version?
+            // 00: version (only seen 2)
             // 01: size (always 0x18)
             // 02: header size
             // 04: frame size
-            // 08: null?
+            // 06: loop start block in v1
+            // 08: loop end block in v1 (needs +1)
             // 0a: encoder delay
             // 0c: reserved?
-            // 10: loop start
-            // 14: loop end
+            // 10: loop start block in v2
+            // 14: loop end block in v2 (needs +1)
             // 18+ HCA header (considered part of extradata size)
             // XX+ HCA data (encrypted, no flag)
 
@@ -406,12 +412,12 @@ VGMSTREAM* init_vgmstream_sqex_scd(STREAMFILE* sf) {
             temp_vgmstream->stream_size = vgmstream->stream_size;
             temp_vgmstream->meta_type = vgmstream->meta_type;
             strcpy(temp_vgmstream->stream_name, vgmstream->stream_name);
+            // loops blocks match HCA's
 
             close_vgmstream(vgmstream);
             return temp_vgmstream;
         }
 
-        case -1:    /* used for dummy entries */
         default:
             VGM_LOG("SCD: unknown codec 0x%x\n", codec);
             goto fail;

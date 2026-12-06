@@ -75,7 +75,7 @@ static int apply_idct(const float* freq, float* wave, const float* dct, int dct_
     float out_im[RELIC_MAX_FFT];
     float in_re[RELIC_MAX_FFT];
     float in_im[RELIC_MAX_FFT];
-    float wave_tmp[RELIC_MAX_SIZE];
+    float wave_tmp[RELIC_MAX_SIZE] = {0};
     const int dct_half = dct_size >> 1;
     const int dct_quarter = dct_size >> 2;
     const int dct_3quarter = 3 * (dct_size >> 2);

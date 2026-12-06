@@ -2,13 +2,14 @@
 #include "../layout/layout.h"
 #include "../coding/coding.h"
 #include "../util/endianness.h"
+#include "../util/string_utils.h"
 #include "mul_streamfile.h"
 
-typedef enum { PSX, DSP, IMA, XMA1, FSB4 } mul_codec;
+typedef enum { PSX, DSP, XBOX_IMA, CD_IMA, XMA1, FSB4 } mul_codec_t;
 
 static off_t get_start_offset(STREAMFILE* sf);
-static int guess_codec(STREAMFILE* sf, off_t start_offset, int big_endian, int channels, mul_codec* p_codec, off_t* p_extra_offset);
-static layered_layout_data* build_layered_mul(STREAMFILE* sf, off_t offset, int big_endian, VGMSTREAM* vgmstream, mul_codec codec);
+static bool guess_codec(STREAMFILE* sf, off_t start_offset, int big_endian, int channels, mul_codec_t* p_codec, off_t* p_extra_offset);
+static layered_layout_data* build_layered_mul(STREAMFILE* sf, off_t offset, int big_endian, VGMSTREAM* vgmstream, mul_codec_t codec);
 
 /* .MUL - from Crystal Dynamics games [Legacy of Kain: Defiance (PS2), Tomb Raider Underworld (multi)] */
 VGMSTREAM* init_vgmstream_mul(STREAMFILE* sf) {
@@ -16,56 +17,56 @@ VGMSTREAM* init_vgmstream_mul(STREAMFILE* sf) {
     off_t start_offset, coefs_offset = 0;
     int loop_flag, channel_count, sample_rate, num_samples, loop_start;
     int big_endian;
-    mul_codec codec;
+    mul_codec_t codec;
     read_u32_t read_u32;
     read_f32_t read_f32;
 
 
     /* checks */
-    /* .mul: found in the exe/reversed names, used by the bigfile extractor (Gibbed.TombRaider)
+    /* .mul: found in the exe/reversed names, used by the bigfile extractors (Gibbed.TombRaider)
      *       (some files have companion .mus/sam files but seem to be sequences/control stuff)
      * .emff: fake extension ('Eidos Music File Format') */
     if (!check_extensions(sf, "mul,emff"))
-        goto fail;
+        return NULL;
     if (read_u32be(0x10,sf) != 0 ||
         read_u32be(0x14,sf) != 0 ||
         read_u32be(0x18,sf) != 0 ||
         read_u32be(0x1c,sf) != 0)
-        goto fail;
+        return NULL;
 
     big_endian = guess_endian32(0x00, sf);
     read_u32 = big_endian ? read_u32be : read_u32le;
     read_f32 = big_endian ? read_f32be : read_f32le;
 
     sample_rate   = read_u32(0x00,sf);
-    loop_start    = read_u32(0x04,sf);
+    loop_start    = read_u32(0x04,sf); // -1 otherwise
     num_samples   = read_u32(0x08,sf);
     channel_count = read_u32(0x0C,sf);
-    if (sample_rate < 8000 || sample_rate > 48000 || channel_count > 8)
-        goto fail;
-    /* 0x20: flag when file has non-audio blocks (ignored by the layout) */
-    /* 0x24: same? */
-    /* 0x28: loop offset within audio data (not file offset) */
-    /* 0x2c: some value related to loop? */
-    /* 0x34: id? */
-    /* 0x38+: channel config until ~0x100? (multiple 1.0f depending on the number of channels) */
+    if (sample_rate < 8000 || sample_rate > 48000 || num_samples <= 0 || channel_count <= 0 || channel_count > 8)
+        return NULL;
 
-    /* extra tests just in case (1.0=common, varies but goes around ~2800.0) */
-    {
-        float check1 = read_f32(0x38,sf);
-        float check2 = read_f32(0x3c,sf);
-        if (!(check1 >= 1.0f && check1 <= 3000.0f) && check2 != 1.0f)
-            goto fail;
-    }
+    // 0x20: flag when file has non-audio blocks (ignored by the layout)
+    // 0x24: similar to 0x20, seems to flag as 0x20? (related to localized audio?)
+    // 0x28: loop offset within audio data (not file offset)
+    // 0x2c: flag? (0/1/4)
+    // 0x30: value? (only when 0x20/0x24 flags are found
+    // 0x34: file ID(?) in float (roughly 1.0~15000.0: 72.0, 3200.0, etc), or 0 in ~2008 games
+    // 0x38: file ID(?) in ~2008 games (TR UW). TR Legends (2006) has it at 0x34 for 44100hz files and at 0x38 for 22050hz files (PS2?)
+    // rest: channel config until ~0x100? Multiple 1.0f depending on the number of channels. Right after ID always is 1.0
 
-    loop_flag = (loop_start >= 0); /* 0xFFFFFFFF when not looping */
+    /* extra tests just in case (first channel config is always 1.0) */
+    float check1 = read_f32(0x38,sf);
+    float check2 = read_f32(0x3c,sf);
+    if (!(check1 == 1.0f || check2 == 1.0))
+        return NULL;
+
+    loop_flag = (loop_start >= 0 && loop_start != 0xFFFFFFFF);
 
     start_offset = get_start_offset(sf);
-    if (!start_offset) goto fail;
+    if (!start_offset) return NULL;
 
-    /* format is pretty limited so we need to guess codec */
     if (!guess_codec(sf, start_offset, big_endian, channel_count, &codec, &coefs_offset))
-        goto fail;
+        return NULL;
 
 
     /* build the VGMSTREAM */
@@ -89,11 +90,16 @@ VGMSTREAM* init_vgmstream_mul(STREAMFILE* sf) {
             vgmstream->coding_type = coding_NGC_DSP;
             vgmstream->layout_type = layout_blocked_mul;
 
-            dsp_read_coefs_be(vgmstream,sf,coefs_offset+0x00,0x2e);
-            dsp_read_hist_be (vgmstream,sf,coefs_offset+0x24,0x2e);
+            dsp_read_coefs_be(vgmstream, sf, coefs_offset + 0x00, 0x2e);
+            dsp_read_hist_be (vgmstream, sf, coefs_offset + 0x24, 0x2e);
             break;
 
-        case IMA:
+        case XBOX_IMA:
+            vgmstream->coding_type = coding_XBOX_IMA_mono;
+            vgmstream->layout_type = layout_blocked_mul;
+            break;
+
+        case CD_IMA:
             vgmstream->coding_type = coding_CD_IMA;
             vgmstream->layout_type = layout_blocked_mul;
             break;
@@ -138,7 +144,8 @@ static off_t get_start_offset(STREAMFILE* sf) {
     return 0;
 }
 
-static int guess_codec(STREAMFILE* sf, off_t start_offset, int big_endian, int channels, mul_codec* p_codec, off_t* p_extra_offset) {
+/* format is very simple and seems to hardcode audio codecs, so we need some heuristics */
+static bool guess_codec(STREAMFILE* sf, off_t start_offset, int big_endian, int channels, mul_codec_t* p_codec, off_t* p_extra_offset) {
     uint32_t (*read_u32)(off_t,STREAMFILE*);
 
     read_u32 = big_endian ? read_u32be : read_u32le;
@@ -146,24 +153,30 @@ static int guess_codec(STREAMFILE* sf, off_t start_offset, int big_endian, int c
 
     if (big_endian) {
         /* test DSP (GC/Wii): check known coef locations */
-        if (read_u32be(0xC8,sf) != 0) { /*  Tomb Raider Legend (GC) */
+
+        // Tomb Raider Legend (GC)
+        if (read_u32be(0xC8,sf) != 0) {
             *p_codec = DSP;
             *p_extra_offset = 0xC8;
-            return 1;
+            return true;
         }
-        else if (read_u32be(0xCC,sf) != 0) { /* Tomb Raider Anniversary (Wii) */
+
+        // Tomb Raider Anniversary (Wii)
+        if (read_u32be(0xCC,sf) != 0) {
             *p_codec = DSP;
             *p_extra_offset = 0xCC;
-            return 1;
+            return true;
         }
-        else if (read_u32be(0x2D0,sf) != 0) { /* Tomb Raider Underworld (Wii) */
+
+        // Tomb Raider Underworld (Wii)
+        if (read_u32be(0x2D0,sf) != 0) {
             *p_codec = DSP;
             *p_extra_offset = 0x2D0;
-            return 1;
+            return true;
         }
-        else { //if (ps_check_format(sf, 0x820, 0x100)) {
-            /* may be PS3/X360, tested below [Tomb Raider 7 (PS3)] */
-        }
+
+        //if (ps_check_format(sf, 0x820, 0x100))
+        // may be PS3/X360, tested below [Tomb Raider 7 (PS3)]
     }
 
     {
@@ -172,7 +185,7 @@ static int guess_codec(STREAMFILE* sf, off_t start_offset, int big_endian, int c
         size_t file_size = get_streamfile_size(sf);
         size_t frame_size;
 
-        /* check first audio frame */
+        /* check first valid audio frame */
         while (offset < file_size) {
             uint32_t block_type = read_u32(offset+0x00, sf);
             uint32_t block_size = read_u32(offset+0x04, sf);
@@ -183,71 +196,91 @@ static int guess_codec(STREAMFILE* sf, off_t start_offset, int big_endian, int c
 
             if (block_type != 0x00) {
                 offset += 0x10 + block_size;
-                continue; /* not audio */
+                continue; // not audio
             }
 
-            /* test FSB4 header */
+            // test FSB4 header
             if (is_id32be(offset + 0x10, sf, "FSB4") || is_id32be(offset + 0x20, sf, "FSB4")) {
                 *p_codec = FSB4;
-                return 1;
+                return true;
             }
 
-            /* test XMA1 (X360): has sub-blocks of 0x800 per channel */
+            // test XMA1 (X360): has sub-blocks of 0x800 per channel
             if (block_size == 0x810 * channels) {
                 for (i = 0; i < channels; i++) {
                     off_t test_offset = offset + 0x10 + 0x810*i;
-                    if (read_u32(test_offset + 0x00, sf) != 0x800 || /* XMA packet size */
-                        read_u32(test_offset + 0x10, sf) != 0x08000000) /* XMA packet first header */
+                    if (read_u32(test_offset + 0x00, sf) != 0x800 || // XMA packet size
+                        read_u32(test_offset + 0x10, sf) != 0x08000000) // XMA packet first header
                         break;
                 }
                 if (i == channels) {
                     *p_codec = XMA1;
-                    return 1;
+                    return true;
                 }
             }
 
-            /* test PS-ADPCM (PS2/PSP): flag is always 2 in .mul */
+            // test PS-ADPCM (PS2/PSP): flag is always 2 in .mul
             frame_size = 0x10;
             for (i = 0; i < data_size / frame_size; i++) {
-                if (read_8bit(offset + 0x20 + frame_size*i + 0x01, sf) != 0x02)
+                uint32_t frame_offset = offset + 0x20 + frame_size * i;
+                if (read_u8(frame_offset + 0x01, sf) != 0x02)
                     break;
             }
             if (i == data_size / frame_size) {
                 *p_codec = PSX;
-                return 1;
+                return true;
             }
 
-            /* test XBOX-IMA (PC/Xbox): reserved frame header value is always 0 */
+            // test IMA (PC/Xbox): reserved frame header value is always 0
+            bool has_byte0 = false;
+            bool has_nibble0 = false;
             frame_size = 0x24;
             for (i = 0; i < data_size / frame_size; i++) {
-                if (read_8bit(offset + 0x20 + frame_size*i + 0x03, sf) != 0x00)
+                uint32_t frame_offset = offset + 0x20 + frame_size * i;
+                if (read_u8(frame_offset + 0x03, sf) != 0x00)
                     break;
+                // extra to detect IMA subtype
+                uint8_t byte0 = read_u8(frame_offset + 0x04, sf);
+                if (byte0 != 0)
+                    has_byte0 = true;
+                if ((byte0 & 0x0F) != 0)
+                    has_nibble0 = true;
             }
             if (i == data_size / frame_size) {
-                *p_codec = IMA;
-                return 1;
+                // skip blocks that aren't useful to detect CD/XBOX-IMA
+                if (!has_byte0) {
+                    offset += 0x10 + block_size;
+                    continue;
+                }
+
+                // PC games (ex. Legacy of Kain: Defiance, Tomb Raider: Legend) use CD-IMA while XBOX uses XBOX-IMA. Both are
+                // very similar but CD-IMA's first nibble per frame is always 0 (has glitches if decoded as XBOX-IMA).
+                // However, Legacy of Kain: Defiance Remastered PC also uses XBOX-IMA (as seen in .exe), probably CD-IMA was
+                // dropped since it was implemented with complex intrinsics that don't port well.
+                *p_codec = has_nibble0 ? XBOX_IMA : CD_IMA;
+                return true;
             }
 
             break;
         }
     }
 
-    return 0;
+    return false;
 }
 
 
 /* MUL contain one XMA1/FSB streams per channel so we need the usual voodoo */
-static layered_layout_data* build_layered_mul(STREAMFILE* sf, off_t offset, int big_endian, VGMSTREAM* vgmstream, mul_codec codec) {
+static layered_layout_data* build_layered_mul(STREAMFILE* sf, off_t offset, int big_endian, VGMSTREAM* vgmstream, mul_codec_t codec) {
     layered_layout_data* data = NULL;
     STREAMFILE* temp_sf = NULL;
-    int i, layers = vgmstream->channels;
+    int layers = vgmstream->channels;
 
 
     /* init layout */
     data = init_layout_layered(layers);
     if (!data) goto fail;
 
-    for (i = 0; i < layers; i++) {
+    for (int i = 0; i < layers; i++) {
 
         switch(codec) {
 #ifdef VGM_USE_FFMPEG

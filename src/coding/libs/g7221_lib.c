@@ -508,7 +508,7 @@ static int imlt_dct4(int16_t* mlt_coefs, int16_t* new_samples, int mag_shift) {
 /* "inverse_MLT" */
 static int rmlt_coefs_to_samples(int mag_shift, int16_t* mlt_coefs, int16_t* old_samples, int16_t* out_samples /*, int p_samples_done*/) {
     int res;
-    int16_t new_samples[640];
+    int16_t new_samples[640] = {0};
 
     /* block transform MLT spectrum coefs to time domain PCM samples using DCT-IV (inverse) */
     res = imlt_dct4(mlt_coefs, new_samples, mag_shift);
@@ -1132,7 +1132,7 @@ fail:
 
 int g7221_decode_frame(g7221_handle* handle, uint8_t* data, int16_t* out_samples) {
     int res;
-    int mag_shift;
+    int mag_shift = 0;
     int encrypted = handle->aes != NULL;
 
     /* first 0x10 bytes may be encrypted with AES. Original code also saves encrypted bytes,
