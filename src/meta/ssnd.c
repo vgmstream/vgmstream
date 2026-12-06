@@ -25,8 +25,7 @@ VGMSTREAM* init_vgmstream_ssnd(STREAMFILE* sf) {
     h.loop_end      = h.num_samples;
 
     h.stream_size   = get_streamfile_size(sf) - h.stream_offset;
-    if (h.interleave)
-        h.interleave_last = (h.stream_size % (h.interleave * h.channels)) / h.channels;
+    h.interleave_last = get_interleave_last(h.stream_size, h.interleave, h.channels);
 
     h.layout = layout_interleave;
     switch(codec) {

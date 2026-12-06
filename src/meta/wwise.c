@@ -300,7 +300,7 @@ VGMSTREAM* init_vgmstream_wwise_bnk(STREAMFILE* sf, int* p_prefetch) {
             start_offset += audio_offset;
 
             /* Vorbis is VBR so this is very approximate percent, meh */
-            if (ww.prefetch) {
+            if (ww.prefetch && ww.data_size > 0) {
                 vgmstream->num_samples = (int32_t)(vgmstream->num_samples *
                         (double)(ww.file_size - start_offset) / (double)ww.data_size);
             }
@@ -375,7 +375,7 @@ VGMSTREAM* init_vgmstream_wwise_bnk(STREAMFILE* sf, int* p_prefetch) {
             xma_fix_raw_samples(vgmstream, sf, ww.data_offset, ww.data_size, ww.xma2_offset ? ww.xma2_offset : ww.fmt_offset, 1,0);
 
             /* XMA is VBR so this is very approximate percent, meh */
-            if (ww.prefetch) {
+            if (ww.prefetch && ww.data_size > 0) {
                 vgmstream->num_samples = (int32_t)(vgmstream->num_samples *
                         (double)(ww.file_size - start_offset) / (double)ww.data_size);
                 //todo data size, call function
@@ -403,7 +403,7 @@ VGMSTREAM* init_vgmstream_wwise_bnk(STREAMFILE* sf, int* p_prefetch) {
                 vgmstream->num_samples = xwma_get_samples(sf, ww.data_offset, ww.data_size, ww.format, ww.channels, ww.sample_rate, ww.block_size);
 
             /* XWMA is VBR so this is very approximate percent, meh */
-            if (ww.prefetch) { /* Guardians of Middle Earth (X360) */
+            if (ww.prefetch && ww.data_size > 0) { /* Guardians of Middle Earth (X360) */
                 vgmstream->num_samples = (int32_t)(vgmstream->num_samples *
                         (double)(ww.file_size - start_offset) / (double)ww.data_size);
             }
@@ -454,7 +454,7 @@ VGMSTREAM* init_vgmstream_wwise_bnk(STREAMFILE* sf, int* p_prefetch) {
             }
 
             /* OPUS is VBR so this is very approximate percent, meh */
-            if (ww.prefetch) {
+            if (ww.prefetch && ww.data_size > 0) {
                 vgmstream->num_samples = (int32_t)(vgmstream->num_samples *
                         (double)(ww.file_size - start_offset) / (double)ww.data_size);
                 ww.data_size = ww.file_size - start_offset;
@@ -476,7 +476,7 @@ VGMSTREAM* init_vgmstream_wwise_bnk(STREAMFILE* sf, int* p_prefetch) {
             /* 0x20: full samples (without encoder delay) */
 
             /* OPUS is VBR so this is very approximate percent, meh */
-            if (ww.prefetch) {
+            if (ww.prefetch && ww.data_size > 0) {
                 vgmstream->num_samples = (int32_t)(vgmstream->num_samples *
                         (double)(ww.file_size - start_offset) / (double)ww.data_size);
                 ww.data_size = ww.file_size - start_offset;
@@ -540,7 +540,7 @@ VGMSTREAM* init_vgmstream_wwise_bnk(STREAMFILE* sf, int* p_prefetch) {
                 goto fail;
 
             // OPUS is VBR so this is very approximate percent, meh
-            if (ww.prefetch) {
+            if (ww.prefetch && ww.data_size > 0) {
                 vgmstream->num_samples = (int32_t)(vgmstream->num_samples *
                         (double)(ww.file_size - start_offset) / (double)ww.data_size);
                 ww.data_size = ww.file_size - start_offset;
