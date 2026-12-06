@@ -406,18 +406,11 @@ static bool merge_vgmstream(VGMSTREAM* opened_vgmstream, VGMSTREAM* new_vgmstrea
 
     /* loop and start will be initialized later, we just need to allocate them here */
     new_start_chans = calloc(merged_channels, sizeof(VGMSTREAMCHANNEL));
-    if (!new_start_chans) {
-        free(new_chans);
-        goto fail;
-    }
+    if (!new_start_chans) goto fail;
 
     if (opened_vgmstream->loop_ch) {
         new_loop_chans = calloc(merged_channels, sizeof(VGMSTREAMCHANNEL));
-        if (!new_loop_chans) {
-            free(new_chans);
-            free(new_start_chans);
-            goto fail;
-        }
+        if (!new_loop_chans) goto fail;
     }
 
     //TODO: maybe should just manually open a new vgmstream and its streamfiles and close normally
