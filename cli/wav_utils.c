@@ -1,5 +1,32 @@
 #include "wav_utils.h"
-#include "../src/util/reader_put.h"
+#include <string.h> // memcpy
+
+
+static void put_u16le(uint8_t* buf, uint16_t v) {
+    buf[0] = (uint8_t)((v >>  0) & 0xFF);
+    buf[1] = (uint8_t)((v >>  8) & 0xFF);
+}
+
+static void put_u32le(uint8_t* buf, uint32_t v) {
+    buf[0] = (uint8_t)((v >>  0) & 0xFF);
+    buf[1] = (uint8_t)((v >>  8) & 0xFF);
+    buf[2] = (uint8_t)((v >> 16) & 0xFF);
+    buf[3] = (uint8_t)((v >> 24) & 0xFF);
+}
+
+static void put_data(uint8_t* buf, void* v, int v_size) {
+    memcpy   (buf, v, v_size);
+}
+
+static void put_s16le(uint8_t* buf, int16_t v) {
+    put_u16le(buf, v);
+}
+
+static void put_s32le(uint8_t* buf, int32_t v) {
+    put_u32le(buf, v);
+}
+
+
 
 static int make_riff_chunk(uint8_t* buf, wav_header_t* wav, uint32_t header_size, uint32_t data_size) {
 
