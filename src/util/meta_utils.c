@@ -65,16 +65,24 @@ fail:
     return NULL;
 }
 
-void meta_mark_missing(VGMSTREAM* v) {
+static void meta_mark_internal(VGMSTREAM* v, const char* mark) {
     if (!v)
         return;
 
     if (/*v->stream_name && */ v->stream_name[0] != '\0') {
         char temp_name[STREAM_NAME_SIZE];
         snprintf(temp_name, sizeof(temp_name), "%s", v->stream_name);
-        snprintf(v->stream_name, sizeof(v->stream_name), "%s[missing]", temp_name);
+        snprintf(v->stream_name, sizeof(v->stream_name), "%s%s", temp_name, mark);
     }
     else {
-        snprintf(v->stream_name, sizeof(v->stream_name), "%s", "[missing]");
+        snprintf(v->stream_name, sizeof(v->stream_name), "%s", mark);
     }
+}
+
+void meta_mark_missing(VGMSTREAM* v) {
+    meta_mark_internal(v, "[missing]");
+}
+
+void meta_mark_dummy(VGMSTREAM* v) {
+    meta_mark_internal(v, "[dummy]");
 }

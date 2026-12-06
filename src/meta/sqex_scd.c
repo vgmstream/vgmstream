@@ -1,6 +1,7 @@
 #include "meta.h"
 #include "../coding/coding.h"
 #include "../layout/layout.h"
+#include "../util/meta_utils.h"
 #include "sqex_streamfile.h"
 
 
@@ -85,30 +86,16 @@ VGMSTREAM* init_vgmstream_sqex_scd(STREAMFILE* sf) {
         off_t headers_offset = read_32bit(tables_offset+0x0c,sf);
 
         if (target_subsong == 0) target_subsong = 1;
-        total_subsongs = 0;
-        meta_offset = 0;
-
-        /* manually find subsongs as entries can be dummy (ex. sfx banks in FF XIV or FF Type-0) */
-        for (int i = 0; i < headers_entries; i++) {
-            off_t entry_offset = read_32bit(headers_offset + i*0x04,sf);
-
-            if (read_32bit(entry_offset+0x0c,sf) == -1)
-                continue; /* codec -1 when dummy */
-
-            total_subsongs++;
-            if (!meta_offset && total_subsongs == target_subsong) {
-                meta_offset = entry_offset;
-                target_entry = i;
-            }
-        }
+        total_subsongs = headers_entries;
 
         /* SCD can contain 0 entries too */
         if (total_subsongs == 0) {
-            vgm_logi("SQEX SCD: bank has no subsongs (ignore)\n"); //TODO: usable subsongs
-            goto fail;
+            vgm_logi("SQEX SCD: bank has no subsongs (ignore)\n");
+            return NULL;
         }
-        if (!meta_offset)
-            goto fail;
+
+        target_entry = target_subsong - 1;
+        meta_offset = read_32bit(headers_offset + (target_subsong - 1) * 0x04, sf);
     }
 
     /** stream header **/
@@ -146,8 +133,8 @@ VGMSTREAM* init_vgmstream_sqex_scd(STREAMFILE* sf) {
 
         /* not very exact as table1 and table3 entries may differ in V3, not sure about V4 */
         if (info_entries == headers_entries) {
-            off_t entry_offset = read_16bit(info_offset + 0x04*target_entry,sf);
-            name_offset = entry_offset+0x30;
+            off_t entry_offset = read_16bit(info_offset + 0x04 * target_entry, sf);
+            name_offset = entry_offset + 0x30;
         }
     }
 
@@ -206,6 +193,11 @@ VGMSTREAM* init_vgmstream_sqex_scd(STREAMFILE* sf) {
     }
 #endif
 
+    if (codec == -1) {
+        sample_rate = 48000;
+        channels = 1;
+    }
+
 
     /* build the VGMSTREAM */
     vgmstream = allocate_vgmstream(channels, loop_flag);
@@ -219,6 +211,13 @@ VGMSTREAM* init_vgmstream_sqex_scd(STREAMFILE* sf) {
         read_string(vgmstream->stream_name, STREAM_NAME_SIZE, name_offset, sf);
 
     switch (codec) {
+        case -1:        /* dummy/removed entry [Final Fantasy XIV (PC) sfx] */
+            vgmstream->coding_type = coding_SILENCE;
+            vgmstream->layout_type = layout_none;
+            vgmstream->num_samples = sample_rate;
+            meta_mark_dummy(vgmstream);
+            break;
+        
         case 0x00:      /* PCM BE [Drakengard 3 (PS3)] */
         case 0x01:      /* PCM LE [Kingdom Hearts HD II.8 Final Chapter Prologue (PS4)] */
             vgmstream->coding_type = codec == 0x00 ? coding_PCM16BE : coding_PCM16LE;
@@ -419,7 +418,6 @@ VGMSTREAM* init_vgmstream_sqex_scd(STREAMFILE* sf) {
             return temp_vgmstream;
         }
 
-        case -1:    /* used for dummy entries */
         default:
             VGM_LOG("SCD: unknown codec 0x%x\n", codec);
             goto fail;
