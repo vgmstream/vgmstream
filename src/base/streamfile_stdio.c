@@ -446,3 +446,34 @@ void dump_streamfile(STREAMFILE* sf, int num) {
     }
 #endif
 }
+
+void dump_buffer(STREAMFILE* sf, uint8_t* buf, size_t bytes, int num) {
+#ifdef VGM_DEBUG_OUTPUT
+    FILE* f = NULL;
+
+    if (num >= 0) {
+        char filename[PATH_LIMIT];
+        char dumpname[PATH_LIMIT];
+
+        get_streamfile_filename(sf, filename, sizeof(filename));
+        snprintf(dumpname, sizeof(dumpname), "%s_%02i.dump", filename, num);
+
+        if (buf == NULL || bytes == 0) {
+            f = fopen_v(dumpname,"wb");
+        }
+        else {
+            f = fopen_v(dumpname,"ab");
+        }
+        if (!f) return;
+    }
+
+    if (f)
+        fwrite(buf, sizeof(uint8_t), bytes, f);
+    else if (num == -1)
+        VGM_LOGB(buf, bytes, 0);
+
+    if (f) {
+        fclose(f);
+    }
+#endif
+}

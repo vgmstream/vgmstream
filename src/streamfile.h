@@ -154,4 +154,6 @@ static inline size_t get_streamfile_size(STREAMFILE* sf) {
 /* debug util, mainly for custom IO testing (num = writes file N, -1 = printfs, -2 = only reads) */
 void dump_streamfile(STREAMFILE* sf, int num);
 
+void dump_buffer(STREAMFILE* sf, uint8_t* buf, size_t bytes, int num);
+
 #endif
