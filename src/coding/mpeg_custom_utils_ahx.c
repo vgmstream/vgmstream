@@ -5,8 +5,8 @@
 
 #define MPEG_AHX_EXPECTED_FRAME_SIZE 0x414
 
-/* AHX is more or less VBR MP2 using a fixed header (0xFFF5E0C0) that sets frame size 0x414 (1ch, 160kbps, 22050Hz)
- * but are typically much shorter (ignores padding), output sample rate is also ignored.
+/* AHX is more or less VBR MP2 using a fixed header (0xFFF5E0C0) that sets frame size 0x414 (1ch, 160kbps, 22050Hz, 1152 samples)
+ * but are typically much shorter (removes padding), output sample rate is also ignored.
  *
  * MPEG1 Layer II (MP2) bitstream format for reference:
  * - MPEG header, 32b
@@ -170,11 +170,17 @@ int mpeg_custom_parse_frame_ahx(VGMSTREAMCHANNEL* stream, mpeg_codec_data* data,
 
     /* 0-fill up to expected size to keep mpg123 happy */
     memset(ms->buffer + curr_size, 0, MPEG_AHX_EXPECTED_FRAME_SIZE - curr_size);
-    ms->bytes_in_buffer = MPEG_AHX_EXPECTED_FRAME_SIZE;
 
     /* decrypt if needed (only 0x08 is known but 0x09 is probably the same) */
     if (data->config.encryption == 0x08) {
         ahx_decrypt(ms->buffer, curr_size, &data->config.crikey);
+    }
+
+    ms->bytes_in_buffer = MPEG_AHX_EXPECTED_FRAME_SIZE;
+
+    // Padding byte set, extremely rare. Useless for AHX plusAll headers set it (beta/buggy files?) [Xbox SDK samples]
+    if (get_u32be(ms->buffer) & 0x00000200) { // 0xFFF5E2C0
+        ms->bytes_in_buffer += 0x01;
     }
 
     /* update offsets */
