@@ -100,7 +100,7 @@ VGMSTREAM* init_vgmstream_sshd(STREAMFILE* sf) {
             start_offset = 0x800; /* aligned to sector */
 
             /* too much end padding, happens in Super Galdelic Hour's SEL.ADS, maybe in bad rips too */
-            VGM_ASSERT(file_size - body_size > 0x8000, "ADS: big end padding %x\n", file_size - body_size);
+            VGM_ASSERT(file_size - body_size > 0x8000, "ADS: big end padding %x\n", (uint32_t)(file_size - body_size));
         }
 
         /* "ADSC" container */

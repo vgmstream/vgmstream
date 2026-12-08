@@ -19,8 +19,8 @@ typedef struct {
     uint32_t header_offset;     /* entry offset within internal .HXx */
     uint32_t header_size;       /* entry offset within internal .HXx */
     char class_name[256];
-    size_t class_size;
-    size_t stream_mode;
+    uint32_t class_size;
+    uint32_t stream_mode;
 
     uint32_t stream_offset;     /* data offset within external stream */
     uint32_t stream_size;       /* data size within external stream */
@@ -51,11 +51,9 @@ VGMSTREAM* init_vgmstream_ubi_hx(STREAMFILE* sf) {
 
 
     /* checks */
-    {
-        uint32_t name_size = read_u32be(0x04, sf); /* BE/LE, should always be < 0xFF */
-        if (name_size == 0 || (name_size & 0x00FFFF00) != 0)
-            goto fail;
-    }
+    uint32_t name_size = read_u32be(0x04, sf); /* BE/LE, should always be < 0xFF */
+    if (name_size == 0 || (name_size & 0x00FFFF00) != 0)
+        return NULL;
 
     /* .hxd: Rayman M/Arena (all), PK: Out of Shadows (all)
      * .hxc: Rayman 3 (PC), XIII (PC)
@@ -64,7 +62,7 @@ VGMSTREAM* init_vgmstream_ubi_hx(STREAMFILE* sf) {
      * .hxx: Rayman 3 (Xbox), Rayman 3 HD (X360)
      * .hx3: Rayman 3 HD (PS3) */
     if (!check_extensions(sf, "hxd,hxc,hx2,hxg,hxx,hx3"))
-        goto fail;
+        return NULL;
 
     /* .HXx is a slightly less bizarre bank with various resource classes (events, streams, etc, not unlike other Ubi's engines)
      * then an index to those types. Some games leave a companion .bnh with text info, probably leftover from their tools.
@@ -73,15 +71,11 @@ VGMSTREAM* init_vgmstream_ubi_hx(STREAMFILE* sf) {
     /* HX HEADER */
     hx.big_endian = guess_endian32(0x00, sf);
     if (!parse_hx(&hx, sf, target_subsong))
-        goto fail;
+        return NULL;
 
     /* CREATE VGMSTREAM */
     vgmstream = init_vgmstream_ubi_hx_header(&hx, sf);
     return vgmstream;
-
-fail:
-    close_vgmstream(vgmstream);
-    return NULL;
 }
 
 

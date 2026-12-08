@@ -304,23 +304,23 @@ bool decode_setup_coding(VGMSTREAM* vgmstream) {
     }
 
     if ((interleave_min && vgmstream->interleave < interleave_min) || (interleave_max && vgmstream->interleave > interleave_max)) {
-        VGM_LOG("VGMSTREAM: decoder with wrong interleave size %x, expected [%x, %x]\n", vgmstream->interleave, interleave_min, interleave_max);
+        VGM_LOG("VGMSTREAM: decoder with wrong interleave size %x, expected [%x, %x]\n", (uint32_t)vgmstream->interleave, (uint32_t)interleave_min, (uint32_t)interleave_max);
         return false;
     }
 
     if (vgmstream->interleave_last > vgmstream->interleave) {
-        VGM_LOG("VGMSTREAM: decoder with wrong interleave_last %x vs %x\n", vgmstream->interleave_last, vgmstream->interleave);
+        VGM_LOG("VGMSTREAM: decoder with wrong interleave_last %x vs %x\n", (uint32_t)vgmstream->interleave_last, (uint32_t)vgmstream->interleave);
         return false;
     }
 
     if (vgmstream->interleave_last && 
         ((interleave_last_min && vgmstream->interleave_last < interleave_last_min) || (interleave_last_max && vgmstream->interleave_last > interleave_last_max))) {
-        VGM_LOG("VGMSTREAM: decoder with wrong interleave_last size %x, expected [%x, %x]\n", vgmstream->interleave_last, interleave_last_min, interleave_last_max);
+        VGM_LOG("VGMSTREAM: decoder with wrong interleave_last size %x, expected [%x, %x]\n", (uint32_t)vgmstream->interleave_last, (uint32_t)interleave_last_min, (uint32_t)interleave_last_max);
         return false;
     }
 
     if ((frame_min && vgmstream->frame_size < frame_min) || (frame_max && vgmstream->frame_size > frame_max)) {
-        VGM_LOG("VGMSTREAM: decoder with wrong frame size %x, expected [%x, %x]\n", vgmstream->frame_size, frame_min, frame_max);
+        VGM_LOG("VGMSTREAM: decoder with wrong frame size %x, expected [%x, %x]\n", (uint32_t)vgmstream->frame_size, (uint32_t)frame_min, (uint32_t)frame_max);
         return false;
     }
 

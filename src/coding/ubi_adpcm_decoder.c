@@ -555,7 +555,7 @@ static void decode_frame(STREAMFILE* sf, ubi_adpcm_codec_data* data) {
 
     bytes = read_streamfile(data->frame, data->offset, frame_size, sf);
     if (bytes != frame_size) {
-        VGM_LOG("UBI ADPCM: wrong bytes read %x vs %x at %x\n", bytes, frame_size, data->offset);
+        VGM_LOG("UBI ADPCM: wrong bytes read %x vs %x at %x\n", (uint32_t)bytes, (uint32_t)frame_size, data->offset);
         //goto fail; //may reach EOF earlier
     }
 

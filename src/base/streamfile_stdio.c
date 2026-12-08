@@ -156,7 +156,7 @@ static size_t stdio_read(STDIO_STREAMFILE* sf, uint8_t* dst, offv_t offset, size
         /* ignore requests at EOF */
         if (offset >= sf->file_size) {
             //offset = sf->file_size; /* seems fseek doesn't clamp offset */
-            VGM_ASSERT_ONCE(offset > sf->file_size, "STDIO: reading over file_size 0x%x @ 0x%x + 0x%x\n", sf->file_size, (uint32_t)offset, length);
+            VGM_ASSERT_ONCE(offset > sf->file_size, "STDIO: reading over file_size 0x%x @ 0x%x + 0x%x\n", (uint32_t)sf->file_size, (uint32_t)offset, (uint32_t)length);
             break;
         }
 
@@ -422,7 +422,7 @@ void dump_streamfile(STREAMFILE* sf, int num) {
         if (!f) return;
     }
 
-    VGM_LOG("dump streamfile %i: size %x\n", num, get_streamfile_size(sf));
+    VGM_LOG("dump streamfile %i: size %x\n", num, (uint32_t)get_streamfile_size(sf));
     while (offset < get_streamfile_size(sf)) {
         uint8_t buf[0x8000];
         size_t bytes;

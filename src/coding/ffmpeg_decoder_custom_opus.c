@@ -240,7 +240,7 @@ static size_t opus_io_read(STREAMFILE* sf, uint8_t *dest, off_t offset, size_t l
             data->page_size = oggs_size + data_size;
 
             if (data->page_size > sizeof(data->page_buffer)) { /* happens on bad reads/EOF too */
-                VGM_LOG("OPUS: buffer can't hold OggS at %x, size=%x\n", (uint32_t)data->physical_offset, data->page_size);
+                VGM_LOG("OPUS: buffer can't hold OggS at %x, size=%x\n", (uint32_t)data->physical_offset, (uint32_t)data->page_size);
                 data->page_size = 0;
                 break;
             }
@@ -296,7 +296,7 @@ static size_t opus_io_size(STREAMFILE* sf, opus_io_data* data) {
     opus_info_t* info = &data->info;
 
     if (info->stream_offset + info->stream_size > get_streamfile_size(sf)) {
-        VGM_LOG("OPUS: wrong streamsize %x + %x vs %x\n", (uint32_t)info->stream_offset, info->stream_size, get_streamfile_size(sf));
+        VGM_LOG("OPUS: wrong streamsize %x + %x vs %x\n", (uint32_t)info->stream_offset, (uint32_t)info->stream_size, (uint32_t)get_streamfile_size(sf));
         return 0;
     }
 
@@ -342,7 +342,7 @@ static size_t opus_io_size(STREAMFILE* sf, opus_io_data* data) {
 
     /* logical size can be bigger though */
     if (offset > get_streamfile_size(sf)) {
-        VGM_LOG("OPUS: calculated size physical offset over sf size, offset=%x vs size=%x\n", (int)offset, get_streamfile_size(sf));
+        VGM_LOG("OPUS: calculated size physical offset over sf size, offset=%x vs size=%x\n", (uint32_t)offset, (uint32_t)get_streamfile_size(sf));
         return 0;
     }
 
@@ -727,7 +727,7 @@ size_t switch_opus_get_samples(off_t offset, size_t stream_size, STREAMFILE* sf)
 
 
 static size_t custom_opus_get_encoder_delay(off_t offset, STREAMFILE* sf, opus_type_t type) {
-    size_t skip_size, packet_samples = 0;
+    uint32_t skip_size, packet_samples = 0;
 
     opus_info_t info = {0};
     info.type = type;

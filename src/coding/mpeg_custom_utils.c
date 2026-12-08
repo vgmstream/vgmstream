@@ -216,7 +216,6 @@ int mpeg_custom_parse_frame_default(VGMSTREAMCHANNEL* stream, mpeg_codec_data* d
 
             current_interleave_pre  = current_interleave*num_stream;
             current_interleave_post = current_interleave*(data->streams_count-1) - current_interleave_pre;
-            //VGM_LOG("o=%lx, %i: %x, %x, %x, %x\n", stream->offset, num_stream, ms->current_size_count, current_interleave, current_interleave_pre, current_interleave_post );
 
             current_data_size = current_interleave;
             ms->current_size_count++;
@@ -229,7 +228,7 @@ int mpeg_custom_parse_frame_default(VGMSTREAMCHANNEL* stream, mpeg_codec_data* d
             break;
     }
     if (!current_data_size || current_data_size > ms->buffer_size) {
-        VGM_LOG("MPEG: incorrect data_size 0x%x vs buffer 0x%x\n", current_data_size, ms->buffer_size);
+        VGM_LOG("MPEG: incorrect data_size 0x%x vs buffer 0x%x\n", (uint32_t)current_data_size, (uint32_t)ms->buffer_size);
         return false;
     }
 

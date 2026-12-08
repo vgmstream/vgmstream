@@ -337,7 +337,7 @@ static bool make_group_segment(txtp_header_t* txtp, txtp_group_t* grp, int posit
     }
 
     if (position + count > txtp->vgmstream_count || position < 0 || count < 0) {
-        VGM_LOG("TXTP: ignored segment position=%i, count=%i, entries=%i\n", position, count, txtp->vgmstream_count);
+        VGM_LOG("TXTP: ignored segment position=%i, count=%i, entries=%i\n", position, count, (int)txtp->vgmstream_count);
         return true;
     }
 
@@ -443,7 +443,7 @@ static bool make_group_layer(txtp_header_t* txtp, txtp_group_t* grp, int positio
     }
 
     if (position + count > txtp->vgmstream_count || position < 0 || count < 0) {
-        VGM_LOG("TXTP: ignored layer position=%i, count=%i, entries=%i\n", position, count, txtp->vgmstream_count);
+        VGM_LOG("TXTP: ignored layer position=%i, count=%i, entries=%i\n", position, count, (int)txtp->vgmstream_count);
         return 1;
     }
 
@@ -502,7 +502,7 @@ static int make_group_random(txtp_header_t* txtp, txtp_group_t* grp, int positio
     }
 
     if (position + count > txtp->vgmstream_count || position < 0 || count < 0) {
-        VGM_LOG("TXTP: ignored random position=%i, count=%i, entries=%i\n", position, count, txtp->vgmstream_count);
+        VGM_LOG("TXTP: ignored random position=%i, count=%i, entries=%i\n", position, count, (int)txtp->vgmstream_count);
         return true;
     }
 
@@ -667,7 +667,7 @@ bool txtp_process(txtp_header_t* txtp, STREAMFILE* sf) {
 
     /* may happen if using mixed mode but some files weren't grouped */
     if (txtp->vgmstream_count != 1) {
-        VGM_LOG("TXTP: wrong final vgmstream count %i\n", txtp->vgmstream_count);
+        VGM_LOG("TXTP: wrong final vgmstream count %i\n", (int)txtp->vgmstream_count);
         goto fail;
     }
 

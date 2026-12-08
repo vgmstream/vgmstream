@@ -138,19 +138,15 @@ static STREAMFILE* setup_xvag_streamfile(STREAMFILE* sf, off_t stream_offset, si
     io_data.physical_offset = stream_offset;
     io_data.logical_size = xvag_io_size(sf, &io_data); /* force init */
 
-    if (interleave_size == 0 || stream_count <= 0 || stream_number < 0) {
-        VGM_LOG("XVAG: wrong config: %x, %x, %x\n", interleave_size, stream_count, stream_number);
+    if (interleave_size == 0 || stream_count <= 0 || stream_number < 0)
         return NULL;
-    }
 
-    if (io_data.logical_size == 0) {
-        VGM_LOG("XVAG: wrong logical size\n");
+    if (io_data.logical_size == 0)
         return NULL;
-    }
 
     /* setup subfile */
     new_sf = open_wrap_streamfile(sf);
-    new_sf = open_io_streamfile_f(new_sf, &io_data,io_data_size, xvag_io_read,xvag_io_size);
+    new_sf = open_io_streamfile_f(new_sf, &io_data,io_data_size, xvag_io_read, xvag_io_size);
     return new_sf;
 }
 

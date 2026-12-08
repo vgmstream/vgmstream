@@ -474,7 +474,7 @@ static void expand_vima(imuse_codec_data* data, bitstream_t* is, int ch, int s) 
 
 static int decode_vima_comp(imuse_codec_data* data, block_entry_t* entry) {
     int chs = data->channels;
-    size_t data_left = entry->data;
+    uint32_t data_left = entry->data;
 
     int filled = 0;
     int pos = 0;

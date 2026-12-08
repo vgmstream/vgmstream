@@ -182,7 +182,7 @@ void decode_cp_ym(VGMSTREAMCHANNEL* stream, sample_t* outbuf, int channelspacing
 
 /* tri-Ace Aska ADPCM, Yamaha ADPCM-B with headered frames (reversed from Android SO's .so)
  * OG code implements tables with if-else/switchs but that's too goofy */
-void decode_aska(VGMSTREAMCHANNEL * stream, sample_t * outbuf, int channelspacing, int32_t first_sample, int32_t samples_to_do, int channel, size_t frame_size) {
+void decode_aska(VGMSTREAMCHANNEL* stream, short* outbuf, int channelspacing, int32_t first_sample, int32_t samples_to_do, int channel, size_t frame_size) {
     uint8_t frame[0x100] = {0}; /* known max is 0xC0 */
     off_t frame_offset;
     int i, sample_count = 0, frames_in;
@@ -196,7 +196,7 @@ void decode_aska(VGMSTREAMCHANNEL * stream, sample_t * outbuf, int channelspacin
     first_sample = first_sample % block_samples;
 
     if (frame_size > sizeof(frame)) {
-        VGM_LOG_ONCE("ASKA: unknown frame size %x\n", frame_size);
+        VGM_LOG_ONCE("ASKA: unknown frame size %x\n", (uint32_t)frame_size);
         return;
     }
 

@@ -50,7 +50,7 @@ static size_t buffer_read(BUFFER_STREAMFILE* sf, uint8_t* dst, offv_t offset, si
         /* ignore requests at EOF */
         if (offset >= sf->file_size) {
             //offset = sf->file_size; /* seems fseek doesn't clamp offset */
-            VGM_ASSERT_ONCE(offset > sf->file_size, "buffer: reading over file_size 0x%x @ 0x%x + 0x%x\n", sf->file_size, (uint32_t)offset, length);
+            VGM_ASSERT_ONCE(offset > sf->file_size, "buffer: reading over file_size 0x%x @ 0x%x + 0x%x\n", (uint32_t)sf->file_size, (uint32_t)offset, (uint32_t)length);
             break;
         }
 
