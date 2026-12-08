@@ -156,8 +156,8 @@ static size_t fsb_interleave_io_size(STREAMFILE *streamfile, fsb_interleave_io_d
 
 
 /* Prepares custom IO for multistreams, interleaves 1 packet per stream */
-static STREAMFILE* setup_fsb_interleave_streamfile(STREAMFILE *streamFile, off_t start_offset, size_t stream_size, int stream_count, int stream_number, fsb_interleave_codec_t codec) {
-    STREAMFILE *temp_streamFile = NULL, *new_streamFile = NULL;
+static STREAMFILE* setup_fsb_interleave_streamfile(STREAMFILE* sf, off_t start_offset, size_t stream_size, int stream_count, int stream_number, fsb_interleave_codec_t codec) {
+    STREAMFILE* new_sf = NULL;
     fsb_interleave_io_data io_data = {0};
     size_t io_data_size = sizeof(fsb_interleave_io_data);
 
@@ -168,31 +168,16 @@ static STREAMFILE* setup_fsb_interleave_streamfile(STREAMFILE *streamFile, off_t
     io_data.stream_count = stream_count;
     io_data.stream_number = stream_number;
     io_data.stream_size = stream_size;
-    io_data.total_size = fsb_interleave_io_size(streamFile, &io_data); /* force init */
+    io_data.total_size = fsb_interleave_io_size(sf, &io_data); /* force init */
 
-    if (io_data.total_size == 0 || io_data.total_size > io_data.stream_size) {
-        VGM_LOG("FSB INTERLEAVE: wrong total_size %x vs %x\n", io_data.total_size,io_data.stream_size);
-        goto fail;
-    }
+    if (io_data.total_size == 0 || io_data.total_size > io_data.stream_size)
+        return NULL;
 
     /* setup subfile */
-    new_streamFile = open_wrap_streamfile(streamFile);
-    if (!new_streamFile) goto fail;
-    temp_streamFile = new_streamFile;
-
-    new_streamFile = open_io_streamfile(temp_streamFile, &io_data,io_data_size, fsb_interleave_io_read,fsb_interleave_io_size);
-    if (!new_streamFile) goto fail;
-    temp_streamFile = new_streamFile;
-
-    new_streamFile = open_buffer_streamfile(new_streamFile,0);
-    if (!new_streamFile) goto fail;
-    temp_streamFile = new_streamFile;
-
-    return temp_streamFile;
-
-fail:
-    close_streamfile(temp_streamFile);
-    return NULL;
+    new_sf = open_wrap_streamfile(sf);
+    new_sf = open_io_streamfile_f(new_sf, &io_data,io_data_size, fsb_interleave_io_read, fsb_interleave_io_size);
+    new_sf = open_buffer_streamfile_f(new_sf, 0);
+    return new_sf;
 }
 
-#endif /* _FSB_INTERLEAVE_STREAMFILE_H_ */
+#endif

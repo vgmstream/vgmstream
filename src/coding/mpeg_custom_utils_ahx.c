@@ -164,7 +164,7 @@ int mpeg_custom_parse_frame_ahx(VGMSTREAMCHANNEL* stream, mpeg_codec_data* data,
     }
 
     if (curr_size == 0 || curr_size > ms->buffer_size || curr_size > MPEG_AHX_EXPECTED_FRAME_SIZE) {
-        VGM_LOG("MPEG AHX: incorrect data_size 0x%x\n", curr_size);
+        VGM_LOG("MPEG AHX: incorrect data_size 0x%x\n", (uint32_t)curr_size);
         goto fail;
     }
 

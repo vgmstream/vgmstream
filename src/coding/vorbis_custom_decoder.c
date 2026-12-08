@@ -138,7 +138,7 @@ static bool decode_frame(VGMSTREAM* v) {
     rc = vorbis_synthesis(&data->vb, &data->op);
     if (rc == OV_ENOTAUDIO) { 
         // rarely happens, seems ok?
-        VGM_LOG("VORBIS: not an audio packet (size=0x%x) @ %x\n", (size_t)data->op.bytes, (uint32_t)v->ch[0].offset);
+        VGM_LOG("VORBIS: not an audio packet (size=0x%x) @ %x\n", (uint32_t)data->op.bytes, (uint32_t)v->ch[0].offset);
         ds->sbuf.filled = 0;
         return true;
     } 

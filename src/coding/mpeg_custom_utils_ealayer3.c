@@ -643,7 +643,7 @@ static void ealayer3_copy_pcm_block(float* sbuf, off_t pcm_offset, int pcm_numbe
     size_t pcm_size = sizeof(short) * pcm_number * channels_per_frame;
     int bytes = read_streamfile(pcm_block, pcm_offset, pcm_size, sf);
     if (bytes != pcm_size) {
-        VGM_LOG("EAL3: incorrect pcm_number %i at %lx\n", pcm_number, pcm_offset);
+        VGM_LOG("EAL3: incorrect pcm_number %i at %x\n", pcm_number, (uint32_t)pcm_offset);
         return;
     }
 
@@ -683,8 +683,8 @@ static bool ealayer3_write_pcm_block(VGMSTREAMCHANNEL* stream, mpeg_codec_data* 
     int channels_per_frame = ms->channels_per_frame;
 
     //size_t bytes_filled = sizeof(float) * ms->samples_filled * channels_per_frame;
-    size_t max_samples = ms->sbuf_size / data->channels_per_frame / sizeof(float);
-    size_t pcm_number = eaf->pcm_size / data->channels_per_frame / sizeof(short);
+    uint32_t max_samples = ms->sbuf_size / data->channels_per_frame / sizeof(float);
+    uint32_t pcm_number = eaf->pcm_size / data->channels_per_frame / sizeof(short);
     if (ms->samples_filled + pcm_number > max_samples) {
         VGM_LOG("EAL3: can't fill the sample buffer with %i sa\n", pcm_number);
         return false;

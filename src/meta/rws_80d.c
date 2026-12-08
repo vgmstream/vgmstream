@@ -258,7 +258,7 @@ VGMSTREAM* init_vgmstream_rws(STREAMFILE* sf) {
 
         size_t expected_size = (rws.segment_layers_size / rws.block_layers_size) * (rws.block_size * rws.total_layers) / rws.total_layers;
         if (stream_size > expected_size) {
-            VGM_LOG("RWS: readjusting wrong stream size %x vs expected %x\n", stream_size, expected_size);
+            VGM_LOG("RWS: readjusting wrong stream size %x vs expected %x\n", (uint32_t)stream_size, (uint32_t)expected_size);
             stream_size = expected_size;
         }
     }

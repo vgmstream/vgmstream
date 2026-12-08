@@ -205,7 +205,7 @@ mpeg_codec_data* init_mpeg_custom(STREAMFILE* sf, off_t start_offset, coding_t* 
     //todo simplify/unify XVAG/P3D/SCD/LYN and just feed arbitrary chunks to the decoder
     /* max for some Ubi Lyn */
     if (data->default_buffer_size > 0x20000) {
-        VGM_LOG("MPEG: buffer size too big %x\n", data->default_buffer_size);
+        VGM_LOG("MPEG: buffer size too big %x\n", (uint32_t)data->default_buffer_size);
         goto fail;
     }
 
@@ -399,7 +399,7 @@ static void decode_mpeg_custom_stream(VGMSTREAMCHANNEL* stream, mpeg_codec_data*
     /* not enough raw data, set flag to request more next time
      * (but only with empty mpg123 buffer, EA blocks wait for all samples decoded before advancing blocks) */
     if (!bytes_done && rc == MPG123_NEED_MORE) {
-        //;VGM_LOG("MPEG: need more raw data to get samples (bytes_done=%x)\n", bytes_done);
+        //;VGM_LOG("MPEG: need more raw data to get samples (bytes_done=%x)\n", (uint32_t)bytes_done);
         ms->buffer_full = false;
     }
 

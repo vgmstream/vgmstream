@@ -68,7 +68,7 @@ static void ms_audio_parse_header(STREAMFILE* sf, int xma_version, int64_t offse
 
     /* unusual but not impossible, as the encoder can interleave packets in any way */
     VGM_ASSERT((*packet_skip_count > 10 && *packet_skip_count < 0x800),
-            "MS_SAMPLES: found big packet skip %i at 0x%x\n", *packet_skip_count, (uint32_t)offset_b/8);
+            "MS_SAMPLES: found big packet skip %i at 0x%x\n", (int)*packet_skip_count, (uint32_t)offset_b/8);
 }
 
 /**
