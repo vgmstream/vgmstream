@@ -12,7 +12,7 @@ VGMSTREAM* init_vgmstream_brstm(STREAMFILE* sf) {
 
     /* .brstm: standard
      * .brstmspm: fake hack */
-    if (!check_extensions(sf,"brstm,brstmspm"))
+    if (!check_extensions(sf,"brstm,brstmspm,er"))
         goto fail;
 
     if (read_u16be(0x04, sf) != 0xFEFF) /* BE BOM for all Wii games */
