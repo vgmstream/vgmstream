@@ -34,7 +34,7 @@ different internally (encrypted, different versions, etc) and not always can be 
   - Codecs: CRI_ADX_fixed CRI_ADX CRI_ADX_exp CRI_ADX_enc_8 CRI_ADX_enc_9
 - **brstm.c**
   - Nintendo RSTM header [*RSTM*]
-  - *brstm*: `.brstm .brstmspm`
+  - *brstm*: `.brstm .brstmspm .er`
   - Codecs: PCM8 PCM16BE NGC_DSP
 - **bfwav.c**
   - Nintendo RWAV header [*RWAV*]
