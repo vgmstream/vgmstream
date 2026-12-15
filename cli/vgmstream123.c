@@ -278,6 +278,13 @@ fail:
 }
 
 
+/* Round to the printed 0.01 s before splitting, so 59.996 s shows as 01:00.00 instead of 00:60.00 */
+static void split_time(double seconds, int* p_min, double* p_sec) {
+    long centiseconds = (long)(seconds * 100.0 + 0.5);
+    *p_min = (int)(centiseconds / 6000);
+    *p_sec = (centiseconds % 6000) / 100.0;
+}
+
 static int play_vgmstream(const char* filename, song_config_t* cfg) {
     int ret = 0;
     FILE* save_fps[4] = {0};
@@ -372,8 +379,9 @@ static int play_vgmstream(const char* filename, song_config_t* cfg) {
     {
         int64_t play_samples = vgmstream->format->play_samples;
         double time_total = (double)play_samples / vgmstream->format->sample_rate;
-        int time_total_min = (int)time_total / 60;
-        double time_total_sec = time_total - 60 * time_total_min;
+        int time_total_min;
+        double time_total_sec;
+        split_time(time_total, &time_total_min, &time_total_sec);
 
         while (!vgmstream->decoder->done && !interrupted) {
 #ifndef WIN32
@@ -411,10 +419,10 @@ static int play_vgmstream(const char* filename, song_config_t* cfg) {
                 if (remain < 0)
                     remain = 0; /* possible if play forever is set */
 
-                int time_played_min = (int)played / 60;
-                double time_played_sec = played - 60 * time_played_min;
-                int time_remain_min = (int)remain / 60;
-                double time_remain_sec = remain - 60 * time_remain_min;
+                int time_played_min, time_remain_min;
+                double time_played_sec, time_remain_sec;
+                split_time(played, &time_played_min, &time_played_sec);
+                split_time(remain, &time_remain_min, &time_remain_sec);
 
                 /* Time: 01:02.34 [08:57.66] of 10:00.00 */
                 printf("\rTime: %02d:%05.2f [%02d:%05.2f] of %02d:%05.2f ",
