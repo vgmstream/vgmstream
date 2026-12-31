@@ -1688,6 +1688,9 @@ static const hcakey_info hcakey_list[] = {
     // Inazuma Eleven Cross (iOS/Android)
     {59278503195307634},        // 00D2997C0DC5EE72
 
+    // Shinobi Nexus: Senran Kagura (Android)
+    {92812542673174388},        // 0149BC840CBC3F74
+
 };
 
 #endif
