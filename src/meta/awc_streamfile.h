@@ -22,7 +22,7 @@
 #define AWC_CODEC_DSP_STREAMED 0x10
 #define AWC_CODEC_MSADPCM_RIFF 0x11
 
-#define AWC_MAX_MUSIC_STREAMS 24 // RDR2 has a hardcoded max of 12*2 layers
+#define AWC_MAX_MUSIC_STREAMS 24 // RDR2 has a hardcoded max of 12*2 layers (plus 1 for entry 0)
 #define AWC_FRAME_SIZE 0x800
 #define AWC_MAX_ENTRIES 65535 // arbitrary max (sometimes +1024)
 

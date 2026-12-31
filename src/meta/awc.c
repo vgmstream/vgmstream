@@ -5,6 +5,8 @@
 #include "awc_streamfile.h"
 #include "awc_decryption_streamfile.h"
 
+#define AWC_MAX_STREAM_ENTRIES (AWC_MAX_MUSIC_STREAMS + 1)
+
 typedef struct {
     bool big_endian;
     bool is_encrypted;
@@ -18,7 +20,7 @@ typedef struct {
     int sample_rate;
     int num_samples;
     uint8_t codec;
-    uint8_t stream_channels[AWC_MAX_MUSIC_STREAMS];
+    uint8_t stream_channels[AWC_MAX_STREAM_ENTRIES];
     int channels;
 
     int block_count;
@@ -27,14 +29,14 @@ typedef struct {
     uint32_t tags_offset;
     uint32_t stream_offset;
     uint32_t stream_size;
-    uint32_t vorbis_offset[AWC_MAX_MUSIC_STREAMS];
+    uint32_t vorbis_offset[AWC_MAX_STREAM_ENTRIES];
 
     /* stream+music only */
-    uint32_t stream_hash[AWC_MAX_MUSIC_STREAMS];
+    uint32_t stream_hash[AWC_MAX_STREAM_ENTRIES];
     struct {
         uint32_t hash_id;
         int tag_count;
-    } stream_info[AWC_MAX_MUSIC_STREAMS];
+    } stream_info[AWC_MAX_STREAM_ENTRIES];
 } awc_header_t;
 
 static int parse_awc_header(STREAMFILE* sf, awc_header_t* awc);
@@ -210,6 +212,9 @@ VGMSTREAM* init_vgmstream_awc(STREAMFILE* sf) {
 
 #ifdef VGM_USE_FFMPEG
         case AWC_CODEC_OPUS_VBR: {
+            // unlike OPUS-CBR, sfx/voices play at AWC's rate instead of Opus's 48000
+            //vgmstream->sample_rate = 48000;
+
             if (awc.is_streamed) {
                 vgmstream->layout_data = build_layered_awc(sf_body, &awc);
                 if (!vgmstream->layout_data) goto fail;
@@ -232,6 +237,10 @@ VGMSTREAM* init_vgmstream_awc(STREAMFILE* sf) {
 
 #ifdef VGM_USE_FFMPEG
         case AWC_CODEC_OPUS_CBR: { // [Red Dead Redemption (PC/Android)]
+            // oneshots/sfx/voices need to play at Opus's rate but headers set original values
+            vgmstream->num_samples *= 48000.0f / vgmstream->sample_rate;
+            vgmstream->sample_rate = 48000;
+
             if (awc.is_streamed) {
                 vgmstream->layout_data = build_layered_awc(sf_body, &awc);
                 if (!vgmstream->layout_data) goto fail;
@@ -422,8 +431,8 @@ static int parse_awc_header(STREAMFILE* sf, awc_header_t* awc) {
         awc->total_subsongs = 1;
         target_subsong = 1;
         /* array access below */
-        if (entries > AWC_MAX_MUSIC_STREAMS) {
-            VGM_LOG("AWC: too many entries\n");
+        if (entries > AWC_MAX_STREAM_ENTRIES) {
+            VGM_LOG("AWC: too many entries, max %i\n", entries);
             return false;
         }
     }
@@ -758,6 +767,10 @@ static VGMSTREAM* build_blocks_vgmstream(STREAMFILE* sf, awc_header_t* awc, int 
 #endif
 #ifdef VGM_USE_FFMPEG
         case AWC_CODEC_OPUS_CBR: {
+            // oneshots/sfx/voices need to play at Opus's rate but headers set original values
+            vgmstream->num_samples *= 48000.0f / vgmstream->sample_rate;
+            vgmstream->sample_rate = 48000;
+
             opus_config cfg = {0};
 
             /* read from first block (all blocks have it but same thing), see awc_streamfile.h */
