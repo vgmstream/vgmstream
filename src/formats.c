@@ -202,6 +202,7 @@ static const char* extension_list[] = {
     "enm",
     "eno",
     "ens",
+    "er", //fake extension for .brstm
     "esf",
     "exa",
     "ezw",
