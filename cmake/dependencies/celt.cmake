@@ -99,6 +99,12 @@ if(NOT WIN32 AND USE_CELT)
 			clt_mdct_init
 			clt_mdct_clear
 			compute_pulse_cache
+			celt_encoder_get_size
+			celt_encoder_init
+			ec_tell_frac
+			isqrt32
+			pitch_downsample
+			pitch_search
 		)
 		
 		foreach(ver 0061 0110)
